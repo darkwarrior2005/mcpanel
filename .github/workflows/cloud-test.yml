@@ -14,11 +14,16 @@ jobs:
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Install MCPanel with install.sh (like on a real server)
         run: |
           ./install.sh --no-service
           ~/.local/share/mcpanel/venv/bin/pip install -q mcstatus
+
+      - name: Update test (old version -> this version, broken update rolls back)
+        run: tests/update_test.sh 0755f5f
 
       - name: Click every button in the TUI (UI sweep)
         run: ~/.local/share/mcpanel/venv/bin/python tests/ui_sweep.py
