@@ -1032,7 +1032,7 @@ class MCPanelApp(App):
     def _console_closed(self, iid: str) -> None:
         if iid == self.current_id:
             self.query_one("#console", RichLog).write(
-                Text("[mcpanel] Console disconnected - server is no longer running.", style="bold cyan"))
+                Text("[mcpanel] Console disconnected (server stopped or restarting).", style="bold cyan"))
             self.stream = None
 
     def show_offline_log(self) -> None:

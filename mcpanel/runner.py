@@ -144,6 +144,7 @@ class Runner:
         self.missing_hinted: set = set()
         self.java_fixed = False
         self.voice_status: list = []
+        self.reexec = False
         inst.logs_dir.mkdir(parents=True, exist_ok=True)
         log = inst.logs_dir / "console.log"
         try:
@@ -483,8 +484,12 @@ class Runner:
                 self.proc = None
                 self.emit(f"Server process exited (code {rc})", panel=True)
                 if self.restart_requested and not self.stop_requested:
+                    # restart = fresh supervisor process too, so it runs the newest
+                    # MCPanel code after an update (same PID, via exec)
                     self.emit("Restarting...", panel=True)
-                    continue
+                    self.reexec = True
+                    self.set_state("restarting")
+                    break
                 if self.stop_requested or rc == 0:
                     self.set_state("stopped")
                     break
@@ -506,7 +511,7 @@ class Runner:
                 self.set_state("restarting")
                 self.wake.clear()
                 self.wake.wait(delay)
-            if self.state not in ("stopped", "crashed"):
+            if self.state not in ("stopped", "crashed") and not self.reexec:
                 self.set_state("stopped")
         finally:
             self.write_status()
@@ -526,6 +531,8 @@ class Runner:
                         pass
             self.logf.close()
             os.close(lock_fd)
+        if self.reexec and not self.stop_requested:
+            os.execv(sys.executable, [sys.executable, "-m", "mcpanel.runner", self.inst.id])
         return 0
 
 

@@ -64,6 +64,8 @@ def main(argv=None) -> None:
                  ("console", "attach to a server's live console")):
         p = sub.add_parser(c, help=h)
         p.add_argument("server", help="server id or name")
+    p = sub.add_parser("check", help="verify the install and update existing servers (voice ports...)")
+    p.add_argument("--no-fix", action="store_true", help="only report, change nothing")
     p = sub.add_parser("ports", help="show the ports a server needs (game + voice chat)")
     p.add_argument("server")
     p = sub.add_parser("open-ports", help="open a server's ports in ufw/firewalld (uses sudo)")
@@ -106,6 +108,9 @@ def main(argv=None) -> None:
         backups.create_backup(_get(a.server), "world", log=print)
     elif a.cmd == "console":
         cmd_console(_get(a.server))
+    elif a.cmd == "check":
+        from . import doctor
+        sys.exit(1 if doctor.run(fix=not a.no_fix) else 0)
     elif a.cmd == "ports":
         from . import firewall
         inst = _get(a.server)

@@ -28,20 +28,38 @@ def session() -> requests.Session:
     return s
 
 
+RETRY_STATUS = {429, 500, 502, 503, 504}
+
+
+def _get(url, params=None, headers=None, timeout=30, tries=4):
+    """GET with retries for temporary problems (network blips, 429/5xx)."""
+    last = None
+    for attempt in range(tries):
+        try:
+            r = session().get(url, params=params, headers=headers, timeout=timeout)
+            if r.status_code in RETRY_STATUS and attempt < tries - 1:
+                wait = float(r.headers.get("Retry-After", 0) or 0) or 2 * (attempt + 1)
+                time.sleep(min(wait, 30))
+                continue
+            r.raise_for_status()
+            return r
+        except (requests.ConnectionError, requests.Timeout) as e:
+            last = e
+            if attempt < tries - 1:
+                time.sleep(2 * (attempt + 1))
+    raise last if last else requests.RequestException(f"GET {url} failed")
+
+
 def get_json(url, params=None, headers=None, timeout=30):
-    r = session().get(url, params=params, headers=headers, timeout=timeout)
-    r.raise_for_status()
-    return r.json()
+    return _get(url, params, headers, timeout).json()
 
 
 def get_text(url, params=None, headers=None, timeout=30) -> str:
-    r = session().get(url, params=params, headers=headers, timeout=timeout)
-    r.raise_for_status()
-    return r.text
+    return _get(url, params, headers, timeout).text
 
 
 def download(url, dest, progress=None, sha1=None, sha512=None, headers=None,
-             retries=3, timeout=60) -> Path:
+             retries=4, timeout=60) -> Path:
     """Download url -> dest atomically, optionally verifying a hash.
 
     progress(done_bytes, total_bytes) is called while downloading.
