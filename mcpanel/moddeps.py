@@ -113,3 +113,32 @@ def missing_deps(infos: dict) -> set:
     provided = set().union(*(i["ids"] for i in infos.values())) if infos else set()
     needed = set().union(*(i["deps"] for i in infos.values())) if infos else set()
     return needed - provided - IGNORE
+
+
+def forge_mod_ids(z: zipfile.ZipFile) -> set:
+    """modId values of the [[mods]] tables in (neo)forge mods.toml (not dependencies)."""
+    ids = set()
+    for name in ("META-INF/neoforge.mods.toml", "META-INF/mods.toml"):
+        if name not in z.namelist():
+            continue
+        table = ""
+        for line in z.read(name).decode("utf-8", "replace").splitlines():
+            s = line.strip()
+            if s.startswith("["):
+                table = s
+                continue
+            m = re.match(r'modId\s*=\s*"([^"]+)"', s)
+            if m and table == "[[mods]]":
+                ids.add(m.group(1))
+    return ids
+
+
+def mod_ids(path) -> set:
+    """All mod ids a jar provides (Fabric, Quilt, Forge, NeoForge)."""
+    ids = set(jar_info(path)["ids"])
+    try:
+        with zipfile.ZipFile(path) as z:
+            ids |= forge_mod_ids(z)
+    except (zipfile.BadZipFile, OSError, KeyError):
+        pass
+    return ids

@@ -4,7 +4,7 @@ from __future__ import annotations
 import shutil
 
 from . import (curseforge, importer, javamgr, loaders, mcversions, moddeps, modrinth, net,
-               paths, props)
+               paths, props, voice)
 from .instances import Instance, new_id
 
 DEP_LOADERS = (("neoforge", "neoforge"), ("forge", "forge"),
@@ -102,6 +102,8 @@ def create_server(name: str, kind: str, params: dict, memory_mb: int, port: int,
         if inst.loader not in ("vanilla", ""):
             updates.setdefault("allow-flight", existing.get("allow-flight", "true"))
         props.write_props(inst.props_file, updates)
+        for name, _old, new in voice.ensure_ports(inst, log):
+            log(f"Voice chat: {name} will use UDP port {new}")
         if eula:
             inst.accept_eula()
         inst.save()

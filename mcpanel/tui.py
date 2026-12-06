@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import re
 import time
 import traceback
 from pathlib import Path
@@ -16,8 +17,8 @@ from textual.widgets import (Button, Checkbox, DataTable, Footer, Header, Input,
                              ListItem, ListView, ProgressBar, RichLog, Select, Static, Switch,
                              TabbedContent, TabPane, TextArea)
 
-from . import (backups, control, curseforge, instances, javamgr, loaders, mcversions, modrinth,
-               paths, players, props, provision, tailscale)
+from . import (backups, control, curseforge, firewall, instances, javamgr, loaders, mcversions,
+               modrinth, paths, players, props, provision, tailscale, voice)
 from .instances import Instance
 
 STATE_STYLE = {
@@ -213,9 +214,10 @@ class InstallScreen(ModalScreen):
     #install-close { width: 100%; margin-top: 1; }
     """
 
-    def __init__(self, title: str, job):
+    def __init__(self, title: str, job, done_label: str = "Done - go to server"):
         super().__init__()
         self.title_text, self.job = title, job
+        self.done_label = done_label
         self.result = None
         self._last = 0.0
 
@@ -272,7 +274,7 @@ class InstallScreen(ModalScreen):
             btn.label, btn.variant = "Close", "error"
         else:
             self.query_one("#install-bar", ProgressBar).update(total=100, progress=100)
-            btn.label, btn.variant = "Done - go to server", "success"
+            btn.label, btn.variant = self.done_label, "success"
         btn.focus()
 
     @on(Button.Pressed, "#install-close")
@@ -641,6 +643,9 @@ class HistoryInput(Input):
 # main app
 # =====================================================================
 MAIN_CSS = """
+/* notifications: top-right over the info box, never on top of buttons */
+ToastRack { dock: top; align: right top; margin-top: 1; margin-bottom: 0; }
+Toast { max-width: 44; }
 #body { height: 1fr; }
 #sidebar { width: 40; padding: 0 1; border-right: tall $panel; }
 .section-title { text-style: bold; color: $accent; margin: 1 0 0 0; }
@@ -669,6 +674,9 @@ MAIN_CSS = """
 #detail DataTable { height: 1fr; }
 #settings-scroll { height: 1fr; }
 #set-status { height: auto; padding: 0 1; }
+#voice-section { height: auto; }
+#voice-info, #fw-info { height: auto; padding: 0 1; }
+#mods-add-q { width: 1fr; } #mods-add-pick { width: 46; }
 #set-cmd { height: auto; padding: 0 1; color: $text-muted; }
 .set-head { text-style: bold; color: $accent; margin: 1 0 0 0; }
 .set-row { height: auto; }
@@ -720,6 +728,25 @@ class MCPanelApp(App):
         self._last_players = None
         self._busy = False
         self._settings_timer = None
+
+    def notify(self, message, *args, **kwargs):
+        """One notification at a time: the newest replaces the old one, so pop-ups never
+        pile up over buttons. Bursts within 50 ms collapse to the last message."""
+        self._pending_note = (message, args, kwargs)
+        if not getattr(self, "_note_scheduled", False):
+            self._note_scheduled = True
+            self.set_timer(0.05, self._flush_note)
+
+    def _flush_note(self) -> None:
+        self._note_scheduled = False
+        message, args, kwargs = self._pending_note
+        self.clear_notifications()
+        # Textual keeps empty toast slots on screens below a closed popup; they push new
+        # toasts down over the buttons and keep old ones alive. Clear them every time.
+        for screen in list(self.screen_stack):
+            for rack in screen.query("ToastRack"):
+                rack.remove_children()
+        super().notify(message, *args, **kwargs)
 
     MAIN_ONLY = {"new_server", "start", "stop", "restart", "backup", "copy_address",
                  "recheck_tailscale"}
@@ -778,6 +805,12 @@ class MCPanelApp(App):
                                 yield Button("Enable/Disable", id="mods-toggle", variant="primary")
                                 yield Button("Delete", id="mods-delete", variant="error")
                                 yield Button("Refresh", id="mods-refresh")
+                            with Horizontal(classes="row"):
+                                yield Input(placeholder="Add a mod from Modrinth, e.g. simple voice chat",
+                                            id="mods-add-q")
+                                yield Button("Search", id="mods-search")
+                                yield Select([], prompt="Search first, then pick", id="mods-add-pick")
+                                yield Button("Install mod", id="mods-add", variant="success")
                             yield DataTable(id="mods-table", cursor_type="row", zebra_stripes=True)
                         with TabPane("Backups", id="tab-backups"):
                             yield Static("", id="bk-path")
@@ -849,6 +882,19 @@ class MCPanelApp(App):
                 with Horizontal(classes="set-row"):
                     yield Label(label, classes="set-lbl")
                     yield w
+            with Vertical(id="voice-section"):
+                yield Label("Voice chat", classes="set-head")
+                yield Static("", id="voice-info")
+                for vid, meta in voice.VOICE_MODS.items():
+                    same = meta["same_as_game"]
+                    with Horizontal(classes="set-row", id=f"voice-row-{vid}"):
+                        yield Label(f"{meta['name']} UDP port ({same} = game port)",
+                                    classes="set-lbl")
+                        yield Input(id=f"voice-{vid}", type="integer")
+            yield Label("Network & firewall", classes="set-head")
+            yield Static("", id="fw-info")
+            with Horizontal(classes="row"):
+                yield Button("Open ports in firewall", id="set-firewall", variant="primary")
             yield Label("server.properties", classes="set-head")
             for key, label, typ, opts in PROP_FIELDS:
                 with Horizontal(classes="set-row"):
@@ -905,7 +951,9 @@ class MCPanelApp(App):
         if ids:
             idx = ids.index(target) if target in ids else 0
             lv.index = idx
-            self.select_server(ids[idx], force=True)
+            # only reload the detail pane if the selected server actually changed, so a
+            # list refresh never resets what you're typing in Settings
+            self.select_server(ids[idx], force=ids[idx] != self.current_id)
         else:
             self.select_server(None, force=True)
 
@@ -1064,6 +1112,20 @@ class MCPanelApp(App):
                  f"  ·  {'autostart' if inst.autostart else 'manual start'}", style="dim")
         t.append("\nConnect: ", style="bold")
         t.append(self.address(inst), style="bold cyan")
+        try:
+            vsum = voice.summary(inst)
+        except Exception:
+            vsum = []
+        if vsum:
+            live = {v.get("name"): v for v in (st.get("voice") or [])} if st.get("alive") else {}
+            t.append("\nVoice chat: ", style="bold")
+            for m in vsum:
+                t.append(f"{m['name']} on UDP {m['port']}", style="bold cyan")
+                lv_ = live.get(m["name"])
+                if lv_ is not None:
+                    t.append(" listening" if lv_.get("listening") else " NOT listening",
+                             style="green" if lv_.get("listening") else "bold red")
+                t.append("   ")
         pl = st.get("players") or []
         if st.get("alive"):
             t.append(f"\nOnline ({len(pl)}): ", style="bold")
@@ -1096,6 +1158,8 @@ class MCPanelApp(App):
             st = self.statuses.get(inst.id, {})
             if st.get("alive") and not (self.stream and self.stream.alive):
                 self.open_stream()
+            if self._tick_n % 5 == 0:
+                self._sync_voice_section(inst)
             pl = tuple(st.get("players") or [])
             if pl != self._last_players:
                 self._last_players = pl
@@ -1426,11 +1490,85 @@ class MCPanelApp(App):
             enabled = p.name.endswith(".jar")
             t.add_row(Text("ON", style="green") if enabled else Text("off", style="red"),
                       p.name, fmt_size(p.stat().st_size), key=p.name)
+        self._sync_voice_section(inst)
 
     @on(Input.Changed, "#mods-filter")
     @on(Button.Pressed, "#mods-refresh")
     def _mods_refresh(self) -> None:
         self.load_mods()
+
+    @on(Button.Pressed, "#mods-search")
+    @on(Input.Submitted, "#mods-add-q")
+    def _mods_search(self) -> None:
+        inst = self.cur()
+        q = self.query_one("#mods-add-q", Input).value.strip()
+        if not inst:
+            return
+        if inst.loader not in ("fabric", "forge", "neoforge", "quilt"):
+            self.notify("This server has no mod loader (vanilla) - mods can't be added",
+                        severity="error")
+            return
+        if not q:
+            self.notify("Type the name of a mod to search for", severity="warning")
+            return
+        self.notify(f"Searching Modrinth for '{q}'...")
+        self._do_mod_search(inst, q)
+
+    @work(thread=True, exclusive=True, group="mod-search")
+    def _do_mod_search(self, inst, q: str) -> None:
+        try:
+            hits = modrinth.search_mods(q, inst.loader, inst.mc_version)
+        except Exception as e:
+            self.call_from_thread(self.notify, f"Search failed: {e}", severity="error")
+            return
+        self.call_from_thread(self._fill_mod_hits, hits)
+
+    def _fill_mod_hits(self, hits: list) -> None:
+        self._mod_hits = {h["project_id"]: h for h in hits}
+        sel = self.query_one("#mods-add-pick", Select)
+        opts = [(Text(f"{h['title']}  ({fmt_num(h.get('downloads', 0))} downloads)"),
+                 h["project_id"]) for h in hits]
+        sel.set_options(opts)
+        if opts:
+            sel.value = opts[0][1]
+            self.notify(f"{len(opts)} mods found - pick one and click 'Install mod'")
+        else:
+            self.notify("No matching mod for this server's loader/version", severity="warning")
+
+    @on(Button.Pressed, "#mods-add")
+    def _mods_add(self) -> None:
+        inst = self.cur()
+        pid = self.query_one("#mods-add-pick", Select).value
+        if not inst or not isinstance(pid, str):
+            self.notify("Search for a mod and pick it first", severity="warning")
+            return
+        title = getattr(self, "_mod_hits", {}).get(pid, {}).get("title", pid)
+
+        def job(log, progress):
+            log(f"Installing {title} for {inst.describe()} (+ required dependencies)...")
+            added = modrinth.install_mod(pid, inst.loader, inst.mc_version,
+                                         inst.server_dir / "mods", log)
+            log(f"Installed {len(added)} file(s)." + (" Restart the server to load them."
+                                                     if control.is_running(inst) else ""))
+            return added or ["(already installed)"]
+
+        def done(res):
+            self.load_mods()
+            if res:
+                self.notify(f"{title} installed")
+        self.push_screen(InstallScreen(f"Installing mod: {title}", job, done_label="Done"), done)
+
+    def _sync_voice_section(self, inst) -> None:
+        """Show/hide the voice section when voice mods appear or disappear."""
+        try:
+            ids = frozenset(m["id"] for m in voice.detect(inst.server_dir))
+        except Exception:
+            return
+        shown = getattr(self, "_voice_shown", {})
+        if shown.get(inst.id) != ids:
+            self._load_voice(inst)
+            self._load_firewall(inst)
+            self.refresh_header()
 
     @on(Button.Pressed, "#mods-toggle")
     def _mods_toggle(self) -> None:
@@ -1485,7 +1623,7 @@ class MCPanelApp(App):
         inst = self.cur()
         if not inst:
             return
-        self._flush_settings_timer(save=False)
+        self._flush_settings_timer(save=True)   # never throw away an edit in progress
         q = self.query_one
         for f in INST_INPUTS:
             v = getattr(inst, f)
@@ -1513,6 +1651,66 @@ class MCPanelApp(App):
                 q(wid, Input).value = val
         self._set_status("")
         self._update_launch_preview(inst)
+        self._load_voice(inst)
+        self._load_firewall(inst)
+
+    def _load_voice(self, inst) -> None:
+        det = voice.detect(inst.server_dir)
+        ids = {m["id"] for m in det}
+        if not hasattr(self, "_voice_shown"):
+            self._voice_shown = {}
+        self._voice_shown[inst.id] = frozenset(ids)
+        self.query_one("#voice-section").display = bool(det)
+        for vid in voice.VOICE_MODS:
+            self.query_one(f"#voice-row-{vid}").display = vid in ids
+            if vid in ids:
+                self.query_one(f"#voice-{vid}", Input).value = \
+                    str(voice.configured_port(inst.server_dir, vid))
+        if det:
+            t = Text()
+            t.append("Found: ", style="bold")
+            t.append(", ".join(f"{m['name']} ({m['jar']})" for m in det))
+            t.append("\nVoice uses its own UDP port. Players need the same voice mod installed. "
+                     "With Tailscale, friends use the same address as the game - no port "
+                     "forwarding needed. Restart the server after changing the port.", style="dim")
+            self.query_one("#voice-info", Static).update(t)
+
+    def _load_firewall(self, inst) -> None:
+        try:
+            fw = firewall.detect()
+            ports = firewall.server_ports(inst)
+        except Exception as e:
+            self.query_one("#fw-info", Static).update(Text(f"Firewall check failed: {e}"))
+            return
+        t = Text()
+        t.append("Ports this server uses: ", style="bold")
+        t.append(",  ".join(f"{p} {proto.upper()} ({what})" for p, proto, what in ports))
+        if fw["active"]:
+            t.append(f"\nFirewall: {fw['name']} is ON", style="bold yellow")
+            t.append(" - click 'Open ports in firewall' to allow these ports "
+                     "(asks for your sudo password).")
+        else:
+            t.append("\nNo firewall (ufw / firewalld) is active - these ports are reachable "
+                     "over Tailscale already, nothing to open.", style="green")
+        self.query_one("#fw-info", Static).update(t)
+
+    @on(Button.Pressed, "#set-firewall")
+    def _open_firewall(self) -> None:
+        inst = self.cur()
+        if not inst:
+            return
+        fw = firewall.detect()
+        if not fw["active"]:
+            self.notify("No active firewall on this machine - nothing needs opening.", timeout=6)
+            return
+        try:
+            with self.suspend():
+                firewall.run_open(inst)
+                input("\nPress Enter to go back to MCPanel...")
+        except Exception:
+            self.notify(f"Run this in a terminal instead:  mcpanel open-ports {inst.id}",
+                        severity="warning", timeout=10)
+        self._load_firewall(inst)
 
     @staticmethod
     def _prop_effective(pr: dict, key: str) -> str:
@@ -1627,6 +1825,22 @@ class MCPanelApp(App):
                 return
             if old.get("query.port"):
                 pchanges["query.port"] = str(port)
+        vchanges = {}
+        for m in voice.detect(inst.server_dir):
+            raw = self.query_one(f"#voice-{m['id']}", Input).value.strip()
+            if not re.fullmatch(r"-?\d+", raw):
+                self._set_status(f"Not saved yet: {m['name']} port must be a number", "bold yellow")
+                return
+            port = int(raw)
+            if port != voice.configured_port(inst.server_dir, m["id"]):
+                err = voice.validate_port(inst, m["id"], port)
+                if err:
+                    self._set_status(f"Not saved: {err}", "bold red")
+                    if explicit:
+                        self.notify(err, severity="error")
+                    return
+                vchanges[m["id"]] = port
+                changed.append(f"{m['name']} port")
         if not changed:
             if explicit:
                 self._set_status("All settings are saved.")
@@ -1635,6 +1849,8 @@ class MCPanelApp(App):
             inst.save()
             if pchanges:
                 props.write_props(inst.props_file, pchanges)
+            for vid, port in vchanges.items():
+                voice.set_port(inst.server_dir, vid, port)
         except OSError as e:
             self._set_status(f"Save failed: {e}", "bold red")
             self.notify(f"Save failed: {e}", severity="error")
@@ -1645,15 +1861,18 @@ class MCPanelApp(App):
         if running:
             msg += "  -> restart the server (R) to apply"
         self._set_status(time.strftime("%H:%M:%S ") + msg, "bold green")
-        self.notify(msg, timeout=5)
+        if explicit:
+            self.notify(msg, timeout=4)
         if inst.id in self.labels:
             self.labels[inst.id].update(self._item_text(inst))
         self.refresh_header()
         self._update_launch_preview(inst)
+        if vchanges or "server-port" in pchanges:
+            self._load_firewall(inst)
 
     def _is_setting(self, widget) -> bool:
         wid = widget.id or ""
-        return wid.startswith("inst-") or wid.startswith("prop-")
+        return wid.startswith(("inst-", "prop-", "voice-"))
 
     @on(Switch.Changed)
     @on(Select.Changed)

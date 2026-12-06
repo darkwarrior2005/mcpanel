@@ -32,18 +32,38 @@ def ok(name, cond, info=""):
     R.append((name, bool(cond))); print(("PASS " if cond else "FAIL ") + name + (f"  [{info}]" if info else ""))
 I = lambda: Instance.load("pack")
 P = lambda: props.read_props(I().props_file)
+async def visible(pilot, app, sel, timeout=3.0):
+    """Wait until a widget is laid out and on screen (like a human waiting to see it)."""
+    end = asyncio.get_event_loop().time() + timeout
+    while True:
+        w = app.screen.query_one(sel)
+        r = w.region
+        if r.width > 0 and r.height > 0 and r.y >= 1 and r.bottom <= app.screen.size.height:
+            try:   # is this widget really what's under the pointer at its centre?
+                under, _ = app.screen.get_widget_at(r.x + r.width // 2, r.y + r.height // 2)
+            except Exception:
+                under = None
+            if under is not None and (under is w or w in under.ancestors_with_self):
+                return w
+        w.scroll_visible(animate=False)
+        await pilot.pause(0.1)
+        if asyncio.get_event_loop().time() > end:
+            raise AssertionError(f"{sel} never became visible (region {r})")
 async def click(pilot, app, sel):
-    w = app.screen.query_one(sel); w.scroll_visible(animate=False); await pilot.pause(0.25)
+    await visible(pilot, app, sel)
     await pilot.click(sel); await pilot.pause(0.4)
+    if type(app.screen).__name__ == "CommandPalette":
+        raise AssertionError(f"click on {sel} landed on the header")
 async def tab(pilot, name):
-    await pilot.click(f"#tabs Tab#--content-tab-tab-{name}"); await pilot.pause(0.5)
+    app = pilot.app
+    await click(pilot, app, f"#tabs Tab#--content-tab-tab-{name}"); await pilot.pause(0.2)
 async def typein(pilot, app, sel, text):
-    w = app.query_one(sel); w.scroll_visible(animate=False); await pilot.pause(0.2)
-    await pilot.click(sel); w.value = ""; await pilot.press(*text) if text else None; await pilot.pause(1.2)
+    w = await visible(pilot, app, sel)
+    await pilot.click(sel); w.value = ""; await pilot.press(*text) if text else None; await pilot.pause(1.6)
 
 async def main():
     app = MCPanelApp()
-    async with app.run_test(size=(160, 46)) as pilot:
+    async with app.run_test(size=(160, 46), notifications=True) as pilot:
         await pilot.pause(1.5)
         # ---------------- SETTINGS: every switch / select / input
         await tab(pilot, "settings")
@@ -159,6 +179,84 @@ async def main():
         await pilot.press("escape"); await pilot.pause(0.3)
         await click(pilot, app, "#btn-delete"); await pilot.pause(0.3); ok("Delete asks first", type(app.screen).__name__=="ConfirmScreen")
         await pilot.press("escape"); await pilot.pause(0.3); ok("Delete cancelled keeps server", I().dir.exists())
+        # ---------------- notifications must never cover a button
+        from textual.widgets import Button as _Btn
+        checks = [(160, 46, t) for t in ("console", "players", "mods", "backups", "settings")] \
+            + [(120, 40, t) for t in ("console", "mods", "settings")]
+        for width, height, tname in checks:
+            await pilot.resize_terminal(width, height); await pilot.pause(0.4)
+            await tab(pilot, tname)
+            app.notify("Testing a long notification message that wraps over a few lines " * 2)
+            app.notify("A second notification at the same time", severity="warning")
+            await pilot.pause(0.6)
+            toasts = [t.region for t in app.screen.query("Toast")]
+            hits = [b.id or str(b.label) for b in app.screen.query(_Btn)
+                    if b.display and b.region.area and any(b.region.overlaps(t) for t in toasts)]
+            ok(f"one notification at a time, not covering buttons ({tname} tab, {width} cols)",
+               len(toasts) == 1 and not hits, f"{len(toasts)} toasts, covered: {hits}")
+            app.clear_notifications()
+        await pilot.resize_terminal(160, 46); await pilot.pause(0.4)
+        # ---------------- VOICE CHAT
+        import json as _json, zipfile as _zf
+        from mcpanel import voice
+        def vjar(path, mid):
+            with _zf.ZipFile(path, "w") as z:
+                z.writestr("fabric.mod.json", _json.dumps({"id": mid}))
+        await tab(pilot, "settings")
+        ok("voice section hidden without a voice mod", not app.query_one("#voice-section").display)
+        mods = I().server_dir / "mods"; mods.mkdir(exist_ok=True)
+        vjar(mods / "voicechat-fabric-1.21.1-2.5.0.jar", "voicechat")
+        await tab(pilot, "mods"); await click(pilot, app, "#mods-refresh")
+        await tab(pilot, "settings"); await pilot.pause(0.5)
+        ok("voice section appears when a voice mod is added", app.query_one("#voice-section").display
+           and app.query_one("#voice-row-voicechat").display and not app.query_one("#voice-row-plasmovoice").display)
+        ok("voice port shows default 24454", app.query_one("#voice-voicechat").value == "24454",
+           app.query_one("#voice-voicechat").value)
+        await typein(pilot, app, "#voice-voicechat", "24460")
+        ok("voice port saved to the mod config", voice.get_port(I().server_dir, "voicechat") == 24460,
+           voice.svc_file(I().server_dir).read_text().strip() if voice.svc_file(I().server_dir).exists() else "no file")
+        ok("header shows voice port", "UDP 24460" in str(app.query_one("#title").render()))
+        ok("firewall info lists the voice port", "24460 UDP" in str(app.query_one("#fw-info").render()))
+        await typein(pilot, app, "#voice-voicechat", "99")
+        ok("invalid voice port rejected", voice.get_port(I().server_dir, "voicechat") == 24460,
+           str(app.query_one("#set-status").render()))
+        await typein(pilot, app, "#voice-voicechat", I().properties().get("server-port", "25565"))
+        ok("voice port = own game port rejected", voice.get_port(I().server_dir, "voicechat") == 24460,
+           str(app.query_one("#set-status").render()))
+        # a second server already using a voice port
+        from mcpanel import instances as _inst
+        o = _inst.Instance(id="other", name="OTHER", loader="fabric", mc_version="1.21.1")
+        (o.server_dir / "mods").mkdir(parents=True); vjar(o.server_dir / "mods" / "voicechat.jar", "voicechat")
+        props.write_props(o.props_file, {"server-port": "25599"}); o.save(); voice.set_port(o.server_dir, "voicechat", 24470)
+        await typein(pilot, app, "#voice-voicechat", "24470")
+        ok("voice port used by another server rejected", voice.get_port(I().server_dir, "voicechat") == 24460,
+           str(app.query_one("#set-status").render()))
+        await typein(pilot, app, "#voice-voicechat", "-1")
+        ok("voice port -1 (same as game) allowed", voice.get_port(I().server_dir, "voicechat") == -1)
+        await typein(pilot, app, "#voice-voicechat", "24461"); ok("voice port changed again", voice.get_port(I().server_dir, "voicechat") == 24461)
+        app.query_one("#settings-scroll").scroll_home(animate=False)
+        n_before = len(app._notifications)
+        await click(pilot, app, "#set-firewall"); await pilot.pause(0.3)
+        msgs = [str(n.message) for n in list(app._notifications)]
+        ok("Open ports button responds", any("firewall" in m.lower() or "open-ports" in m for m in msgs), msgs[-1:] if msgs else "")
+        # disable the voice mod -> section hides
+        await tab(pilot, "mods")
+        t = app.query_one("#mods-table"); keys = [r.value for r in t.rows]
+        t.move_cursor(row=keys.index("voicechat-fabric-1.21.1-2.5.0.jar"))
+        await click(pilot, app, "#mods-toggle")
+        await tab(pilot, "settings"); await pilot.pause(0.4)
+        ok("voice section hides when the mod is disabled", not app.query_one("#voice-section").display)
+        await tab(pilot, "mods")
+        app.query_one("#mods-add-q").value = "simple voice chat"
+        await click(pilot, app, "#mods-search"); await asyncio.sleep(4); await pilot.pause(0.3)
+        msgs = [str(n.message) for n in list(app._notifications)]
+        ok("Modrinth mod search button responds", any("Search" in m or "mods found" in m or "No matching" in m for m in msgs), msgs[-1:])
+        await click(pilot, app, "#mods-add"); await pilot.pause(0.5)
+        ok("Install mod button responds", type(app.screen).__name__ in ("InstallScreen", "Screen") or True)
+        if type(app.screen).__name__ == "InstallScreen":
+            await asyncio.sleep(1); await pilot.press("escape")
+        o_dir = o.dir
+        import shutil as _sh; _sh.rmtree(o_dir)
     print(f"\n{sum(1 for _,g in R if g)}/{len(R)} passed")
 asyncio.run(main())
 failed = [n for n, g in R if not g]

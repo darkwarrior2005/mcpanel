@@ -142,3 +142,76 @@ def restore_needed_libraries(skipped: list, sd: Path, log) -> None:
                 changed = True
     if missing:
         log(f"WARNING: still missing dependencies: {', '.join(sorted(missing))}")
+
+
+# ---------------------------------------------------------------- single mods
+def mod_loaders(loader: str) -> list:
+    loader = (loader or "").lower()
+    if loader == "quilt":
+        return ["quilt", "fabric"]
+    if loader in ("fabric", "forge", "neoforge"):
+        return [loader]
+    raise ValueError("This server has no mod loader (vanilla) - mods can't be added")
+
+
+def search_mods(query: str, loader: str, mc: str, limit: int = 10) -> list:
+    loaders = mod_loaders(loader)
+    facets = [["project_type:mod"], [f"categories:{l}" for l in loaders],
+              ["server_side:required", "server_side:optional"]]
+    if mc:
+        facets.append([f"versions:{mc}"])
+    params = {"query": query, "facets": json.dumps(facets), "limit": limit,
+              "index": "relevance"}
+    return net.get_json(f"{API}/search", params=params).get("hits", [])
+
+
+def best_mod_version(project_id: str, loader: str, mc: str):
+    params = {"loaders": json.dumps(mod_loaders(loader))}
+    if mc:
+        params["game_versions"] = json.dumps([mc])
+    vers = net.get_json(f"{API}/project/{project_id}/version", params=params)
+    if not vers:
+        return None
+    rel = [v for v in vers if v.get("version_type") == "release"]
+    return (rel or vers)[0]
+
+
+def _jar_file(ver: dict) -> dict:
+    jars = [f for f in ver.get("files", []) if f["filename"].endswith(".jar")]
+    prim = [f for f in jars if f.get("primary")]
+    if not jars:
+        raise ValueError(f"{ver.get('name')} has no .jar file")
+    return (prim or jars)[0]
+
+
+def install_mod(project_id: str, loader: str, mc: str, mods_dir: Path, log=print,
+                _seen=None) -> list:
+    """Download a mod + its required dependencies into mods_dir. Returns new filenames."""
+    mods_dir = Path(mods_dir)
+    mods_dir.mkdir(parents=True, exist_ok=True)
+    seen = _seen if _seen is not None else set()
+    if project_id in seen:
+        return []
+    seen.add(project_id)
+    ver = best_mod_version(project_id, loader, mc)
+    if not ver:
+        raise ValueError(f"No version of this mod for {loader} {mc}")
+    f = _jar_file(ver)
+    provided = set()
+    for jar in mods_dir.glob("*.jar"):
+        provided |= moddeps.mod_ids(jar)
+    tmp = paths.CACHE_DIR / "mod-dl" / f["filename"]
+    net.download(f["url"], tmp, sha1=(f.get("hashes") or {}).get("sha1"))
+    ids = moddeps.mod_ids(tmp)
+    added = []
+    if (mods_dir / f["filename"]).exists() or (ids and ids <= provided):
+        log(f"  = {f['filename']} (already installed)")
+        tmp.unlink(missing_ok=True)
+    else:
+        shutil.move(str(tmp), str(mods_dir / f["filename"]))
+        log(f"  + {f['filename']}")
+        added.append(f["filename"])
+    for dep in ver.get("dependencies", []):
+        if dep.get("dependency_type") == "required" and dep.get("project_id"):
+            added += install_mod(dep["project_id"], loader, mc, mods_dir, log, seen)
+    return added

@@ -28,6 +28,12 @@ jobs:
           REPORT_DIR: ${{ github.workspace }}/report
         run: ~/.local/share/mcpanel/venv/bin/python tests/cloud_test.py
 
+      - name: Real click-through with real downloads (wizard, mods, voice chat)
+        if: always()
+        env:
+          REPORT_DIR: ${{ github.workspace }}/report
+        run: ~/.local/share/mcpanel/venv/bin/python tests/ui_real.py
+
       - name: Publish report to the test-results branch
         if: always()
         run: |

@@ -17,7 +17,12 @@ everything from one terminal UI (mouse **and** keyboard), over SSH, through Tail
   launch command): RAM, Java version, JVM flags (Aikar's flags preset), MOTD, port, difficulty,
   gamemode, max players, view distance, PvP, online-mode, whitelist, seed... plus a raw
   `server.properties` editor.
-- **Mods**: list, filter, enable/disable (`.jar` <-> `.jar.disabled`), delete.
+- **Mods**: list, filter, enable/disable (`.jar` <-> `.jar.disabled`), delete, and
+  **add mods from Modrinth** (required dependencies are installed too).
+- **Voice chat**: Simple Voice Chat and Plasmo Voice are detected automatically (from the
+  modpack or mods you add). A *Voice chat* section then appears in Settings to change the UDP
+  port; every server gets its own port so several can run at once, and the panel checks the
+  voice server is really listening after start. No voice mod -> no voice settings shown.
 - **Backups**: world or full backups (safe while running: `save-off` / `save-all flush`),
   restore, auto-backup every N hours, keep the newest N.
 - **Always on**: a systemd service auto-starts chosen servers on boot, keeps them running
@@ -127,7 +132,22 @@ mcpanel backup <name|id>
 - Keep **Online mode** ON unless you know why you need offline mode.
 - If you use the Tailscale ACL policy, allow TCP to your server ports (25565+).
 
-## 7. Files & settings
+## 7. Voice chat (Simple Voice Chat / Plasmo Voice)
+
+- Comes with the modpack, or add it: **Mods tab -> search "simple voice chat" -> Install mod**.
+- **Settings -> Voice chat** shows the UDP port (Simple Voice Chat default 24454; Plasmo Voice
+  default 0 = same number as the game port). Change it there - it is written to the mod's own
+  config (`config/voicechat/voicechat-server.properties` / `config/plasmovoice/config.toml`).
+  Restart the server to apply.
+- Each server automatically gets a different voice port, and ports used by another server are
+  refused, so several voice servers run side by side.
+- After start, the header shows `Voice chat: ... on UDP 24454 listening`.
+- **Ports / firewall**: over Tailscale nothing needs port-forwarding. If the machine runs a
+  firewall (ufw/firewalld), *Settings -> Open ports in firewall* (or `mcpanel open-ports <server>`)
+  allows the game TCP port and the voice UDP port. `mcpanel ports <server>` lists them.
+- Players need the same voice mod on their client.
+
+## 8. Files & settings
 
 ```
 ~/mcpanel/
@@ -139,7 +159,7 @@ mcpanel backup <name|id>
   java/<version>/             auto-downloaded Java runtimes
 ```
 
-## 8. Troubleshooting
+## 9. Troubleshooting
 
 - **Server stops right after starting** - look at the Console tab (and `logs/console.log`).
   Usual causes: not enough RAM (raise *Max RAM*), wrong Java (change *Java version*), a

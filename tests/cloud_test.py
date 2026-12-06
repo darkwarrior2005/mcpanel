@@ -18,7 +18,7 @@ from pathlib import Path
 os.environ.setdefault("MCPANEL_HOME", str(Path.home() / "mcpanel"))
 
 from mcpanel import (backups, control, instances, javamgr, mcversions, modrinth,  # noqa: E402
-                     paths, players, props, provision)
+                     paths, players, props, provision, voice)
 
 REPORT = Path(os.environ.get("REPORT_DIR", "report")).resolve()
 REPORT.mkdir(parents=True, exist_ok=True)
@@ -269,6 +269,9 @@ def test_modrinth():
         crash = list((inst.server_dir / "crash-reports").glob("*.txt")) \
             if (inst.server_dir / "crash-reports").exists() else []
         check("Cobbleverse: no crash reports", not crash, ", ".join(p.name for p in crash))
+        vs = voice.summary(inst)
+        check("Cobbleverse: voice chat detection", True,
+              ", ".join(f"{m['name']} on UDP {m['port']}" for m in vs) or "no voice chat mod in this pack")
         b = backups.create_backup(inst, "world", log=lambda m: log("   " + m))
         check("Cobbleverse: world backup while running", b.exists(),
               f"{b.name} {b.stat().st_size // (1024 * 1024)} MB")
@@ -278,6 +281,71 @@ def test_modrinth():
                 if (inst.server_dir / "crash-reports").exists() else []:
             shutil.copy(p, REPORT / f"cobbleverse-{p.name}")
     return inst
+
+
+def wait_voice(inst, port, timeout=120) -> bool:
+    """Wait until MCPanel reports the voice port listening (and the OS agrees)."""
+    def ok():
+        vs = control.read_status(inst).get("voice") or []
+        return any(v.get("port") == port and v.get("listening") for v in vs) \
+            and voice.udp_listening(port)
+    return wait_for(ok, timeout, 2)
+
+
+@step("Voice chat: Simple Voice Chat (Fabric) + Plasmo Voice (NeoForge) running together")
+def test_voice():
+    a = create("Voice SVC", "basic", {"loader": "fabric", "mc_version": "1.21.1"})
+    added = modrinth.install_mod("simple-voice-chat", "fabric", "1.21.1", a.server_dir / "mods",
+                                 log=lambda m: log("   " + m))
+    check("SVC: installed from Modrinth (+ required dependencies)",
+          any("voicechat" in f for f in added), ", ".join(added))
+    check("SVC: detected as a voice chat mod",
+          [m["id"] for m in voice.detect(a.server_dir)] == ["voicechat"])
+    voice.ensure_ports(a, log=lambda m: log("   " + m))
+    pa = voice.effective_port(a, "voicechat")
+    check("SVC: got its own voice port", 1024 <= pa != a.port, f"UDP {pa}")
+
+    b = create("Voice Plasmo", "basic", {"loader": "neoforge", "mc_version": "1.21.1"})
+    added = modrinth.install_mod("plasmo-voice", "neoforge", "1.21.1", b.server_dir / "mods",
+                                 log=lambda m: log("   " + m))
+    check("Plasmo: installed from Modrinth (+ required dependencies)", len(added) > 0,
+          ", ".join(added))
+    check("Plasmo: detected as a voice chat mod",
+          [m["id"] for m in voice.detect(b.server_dir)] == ["plasmovoice"])
+    pb = voice.effective_port(b, "plasmovoice")
+    check("Plasmo: default port = its own game port (UDP)", pb == b.port, f"UDP {pb}")
+
+    if not (start_and_wait(a, 400) and start_and_wait(b, 600)):
+        for i in (a, b):
+            control.stop(i)
+        wait_stopped(a), wait_stopped(b)
+        return
+    check(f"SVC: voice listening on UDP {pa} (panel status + OS)", wait_voice(a, pa))
+    check(f"Plasmo: voice listening on UDP {pb} (panel status + OS)", wait_voice(b, pb))
+    check("Both voice servers run at the same time on different ports", pa != pb
+          and voice.udp_listening(pa) and voice.udp_listening(pb), f"{pa} and {pb}")
+    txt = console_text(a)
+    check("SVC: panel logs the voice port", f"listening on UDP {pa}" in txt)
+
+    # change both ports like the Settings tab does, restart, confirm
+    new_a = voice.next_free_port(a, pa + 10)
+    check("SVC: new port passes validation", voice.validate_port(a, "voicechat", new_a) is None)
+    voice.set_port(a.server_dir, "voicechat", new_a)
+    new_b = voice.next_free_port(b, new_a + 1)
+    check("Plasmo: new port passes validation", voice.validate_port(b, "plasmovoice", new_b) is None)
+    voice.set_port(b.server_dir, "plasmovoice", new_b)
+    for inst in (a, b):
+        old = control.read_status(inst).get("started_at")
+        control.restart(inst)
+        wait_for(lambda: control.read_status(inst).get("started_at") != old
+                 and state(inst) == "running", 600, 2)
+    check(f"SVC: after port change, listening on UDP {new_a}", wait_voice(a, new_a))
+    check(f"Plasmo: after port change, listening on UDP {new_b}", wait_voice(b, new_b))
+    check("SVC: old port released", not voice.udp_listening(pa) or pa == new_b)
+    clash = voice.validate_port(a, "voicechat", new_b)
+    check("Panel refuses giving SVC the Plasmo server's port", clash is not None, clash or "")
+    for inst in (a, b):
+        stop_and_check_saved(inst)
 
 
 @step("NeoForge server (installer + args file)")
@@ -385,6 +453,7 @@ def main():
     env_info()
     fabric = test_fabric()
     test_modrinth()
+    test_voice()
     test_neoforge()
     test_forge()
     test_daemon(fabric)

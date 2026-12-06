@@ -24,7 +24,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import control, javamgr, loaders, paths
+from . import control, javamgr, loaders, paths, voice
 from .instances import Instance
 
 AIKAR_FLAGS = (
@@ -143,6 +143,7 @@ class Runner:
         self.server_sock = None
         self.missing_hinted: set = set()
         self.java_fixed = False
+        self.voice_status: list = []
         inst.logs_dir.mkdir(parents=True, exist_ok=True)
         log = inst.logs_dir / "console.log"
         try:
@@ -159,6 +160,7 @@ class Runner:
                 "server_pid": p.pid if p and p.poll() is None else None,
                 "started_at": self.started_at, "players": sorted(self.players),
                 "exit_code": self.exit_code, "restarts": len(self.restart_times),
+                "voice": self.voice_status,
                 "updated": time.time()}
 
     def write_status(self) -> None:
@@ -235,6 +237,7 @@ class Runner:
                           "(Mods tab shows the path).", panel=True)
         if self.state in ("starting", "restarting") and RE_DONE.search(plain):
             self.set_state("running")
+            threading.Thread(target=self._check_voice, daemon=True).start()
             return
         m = RE_JOIN.search(plain)
         if m:
@@ -248,6 +251,22 @@ class Runner:
             return
         if self.state == "running" and RE_STOPPING.search(plain):
             self.set_state("stopping")
+
+    def _check_voice(self) -> None:
+        try:
+            res = voice.wait_listening(self.inst, 45)
+        except Exception as e:
+            self.emit(f"Voice chat check failed: {e}", panel=True)
+            return
+        self.voice_status = [{"name": m["name"], "port": m["port"], "listening": m["listening"]}
+                             for m in res]
+        for m in res:
+            if m["listening"]:
+                self.emit(f"Voice chat ({m['name']}) is listening on UDP {m['port']}", panel=True)
+            else:
+                self.emit(f"WARNING: {m['name']} is not listening on UDP {m['port']} - look for "
+                          "voice chat errors above", panel=True)
+        self.write_status()
 
     def pump(self, p: subprocess.Popen) -> None:
         assert p.stdout is not None
@@ -410,6 +429,13 @@ class Runner:
 
     # ------------------------------------------------------------ main loop
     def start_server(self) -> None:
+        self.voice_status = []
+        try:
+            voice.ensure_ports(self.inst, log=lambda m: self.emit(m, panel=True))
+            for m in voice.summary(self.inst):
+                self.emit(f"Voice chat mod found: {m['name']} -> UDP port {m['port']}", panel=True)
+        except Exception as e:
+            self.emit(f"Voice chat port check failed: {e}", panel=True)
         java = javamgr.ensure_java_for(self.inst, log=lambda m: self.emit(m, panel=True))
         argv, env = build_command(self.inst, java)
         self.emit("Launching: " + " ".join(shlex.quote(a) for a in argv), panel=True)
@@ -453,6 +479,7 @@ class Runner:
                 self.reader.join(timeout=5)
                 self.exit_code = rc
                 self.players.clear()
+                self.voice_status = []
                 self.proc = None
                 self.emit(f"Server process exited (code {rc})", panel=True)
                 if self.restart_requested and not self.stop_requested:

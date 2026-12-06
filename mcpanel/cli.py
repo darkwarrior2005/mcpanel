@@ -64,6 +64,10 @@ def main(argv=None) -> None:
                  ("console", "attach to a server's live console")):
         p = sub.add_parser(c, help=h)
         p.add_argument("server", help="server id or name")
+    p = sub.add_parser("ports", help="show the ports a server needs (game + voice chat)")
+    p.add_argument("server")
+    p = sub.add_parser("open-ports", help="open a server's ports in ufw/firewalld (uses sudo)")
+    p.add_argument("server")
     p = sub.add_parser("cmd", help="send a console command, e.g. mcpanel cmd mypack say hi")
     p.add_argument("server")
     p.add_argument("command", nargs="+")
@@ -102,6 +106,16 @@ def main(argv=None) -> None:
         backups.create_backup(_get(a.server), "world", log=print)
     elif a.cmd == "console":
         cmd_console(_get(a.server))
+    elif a.cmd == "ports":
+        from . import firewall
+        inst = _get(a.server)
+        fw = firewall.detect()
+        for p_, proto, what in firewall.server_ports(inst):
+            print(f"{p_:>6}/{proto}  {what}")
+        print(f"firewall: {fw['name'] + ' (active)' if fw['active'] else 'none active'}")
+    elif a.cmd == "open-ports":
+        from . import firewall
+        sys.exit(0 if firewall.run_open(_get(a.server)) else 1)
     elif a.cmd == "cmd":
         control.send_command(_get(a.server), " ".join(a.command))
         print("sent")
