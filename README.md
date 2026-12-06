@@ -179,13 +179,20 @@ mcpanel backup <name|id>
 
 ```bash
 cd ~/mcpanel-src
-./update.sh
+git pull && ./update.sh
 ```
 
-Pulls the newest code and replaces only MCPanel's program files (a few seconds - no
-reinstall). Your servers, worlds, mods, backups and settings are not touched, and the
-background service restarts **without stopping running servers**. Reopen `mcpanel`
-afterwards; restart servers (R) when convenient so they pick up the new code too.
+What it does (a few seconds, no reinstall):
+
+1. downloads the newest version - only versions that passed all cloud tests reach `main`
+2. replaces only MCPanel's program files; worlds, mods, backups and settings are untouched
+3. runs `mcpanel check`; **if the new version doesn't work it rolls back automatically**
+4. brings existing servers up to date (e.g. gives voice chat mods their own ports)
+5. restarts the background service **without stopping running servers**
+6. asks whether to restart running servers so they use the new version
+   (`./update.sh --restart-servers` = yes without asking, `--no-restart` = never)
+
+`mcpanel check` can be run any time to verify the install and all servers.
 
 ## Uninstall
 
