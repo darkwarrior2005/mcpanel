@@ -3,7 +3,7 @@
 Supported:
 * Simple Voice Chat  (mod id "voicechat")   config/voicechat/voicechat-server.properties
       port=24454 (default) | -1 = same number as the game port
-* Plasmo Voice 2.x   (mod id "plasmovoice") config/plasmovoice/config.toml  [host] port = 0
+* Plasmo Voice 2.x   (mod id "plasmovoice") config/plasmovoice/server/config.toml  [host] port = 0
       0 (default) = same number as the game port
   Plasmo Voice 1.x                          config/PlasmoVoice/server.yml   udp: port: 0
 """
@@ -65,7 +65,14 @@ def svc_file(sd) -> Path:
 
 
 def plasmo_file(sd) -> Path:
-    return Path(sd) / "config" / "plasmovoice" / "config.toml"
+    """Plasmo Voice 2.x mod: config/plasmovoice/server/config.toml (checked in its source,
+    ModVoiceServer.getConfigFolder). Falls back to the documented config/plasmovoice/config.toml
+    only if that one exists and the real one doesn't."""
+    real = Path(sd) / "config" / "plasmovoice" / "server" / "config.toml"
+    documented = Path(sd) / "config" / "plasmovoice" / "config.toml"
+    if not real.exists() and documented.exists():
+        return documented
+    return real
 
 
 def plasmo_legacy_file(sd) -> Path:

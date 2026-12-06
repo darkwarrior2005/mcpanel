@@ -137,7 +137,7 @@ mcpanel backup <name|id>
 - Comes with the modpack, or add it: **Mods tab -> search "simple voice chat" -> Install mod**.
 - **Settings -> Voice chat** shows the UDP port (Simple Voice Chat default 24454; Plasmo Voice
   default 0 = same number as the game port). Change it there - it is written to the mod's own
-  config (`config/voicechat/voicechat-server.properties` / `config/plasmovoice/config.toml`).
+  config (`config/voicechat/voicechat-server.properties` / `config/plasmovoice/server/config.toml`).
   Restart the server to apply.
 - Each server automatically gets a different voice port, and ports used by another server are
   refused, so several voice servers run side by side.
