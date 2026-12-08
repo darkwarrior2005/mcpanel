@@ -8,24 +8,24 @@ paths.ensure_dirs()
 L = []
 def log(m): print(m, flush=True); L.append(str(m))
 def save(): (OUT / "probe.md").write_text("\n".join(L))
-slug = os.environ.get("PROBE_SLUG", "fearnightfall")
-ver = modrinth.versions(slug)[0]
-log(f"## {slug} {ver['version_number']}")
-import json as _j, zipfile as _z
-from mcpanel import net as _net
-_f = modrinth.primary_file(ver); _mp = paths.CACHE_DIR / ("x-" + _f["filename"]); _net.download(_f["url"], _mp)
-with _z.ZipFile(_mp) as zz:
-    _names = zz.namelist(); _idx = _j.loads(zz.read("modrinth.index.json"))
-log("top-level folders in .mrpack: " + str(sorted({n.split("/")[0] for n in _names})))
-for kw in os.environ.get("PROBE_FIND", "horror").split(","):
-    log(f"zip entries containing {kw!r}: " + str([n for n in _names if kw.lower() in n.lower()][:20]))
-    log(f"index files containing {kw!r}: " + str([(x["path"], x.get("env")) for x in _idx["files"] if kw.lower() in x["path"].lower()]))
-log("client-overrides mods: " + str([n for n in _names if n.startswith("client-overrides/mods/")][:60]))
+kind = os.environ.get("PROBE_KIND", "modrinth")
 t = time.time()
 try:
-    inst = provision.create_server("Probe Pack", "modrinth", {"project_id": slug, "version_id": ver["id"],
-        "title": slug}, 8192, 25565, True, log=log, progress=lambda d, t: None)
+    if kind == "import":
+        src = os.environ["PROBE_SOURCE"]
+        log(f"## Import {src}")
+        inst = provision.create_server("Probe Pack", "import", {"source": src}, 8192, 25565, True,
+                                       log=log, progress=lambda d, t: None)
+    else:
+        slug = os.environ.get("PROBE_SLUG", "fearnightfall")
+        ver = modrinth.versions(slug)[0]
+        log(f"## {slug} {ver['version_number']}")
+        inst = provision.create_server("Probe Pack", "modrinth", {"project_id": slug, "version_id": ver["id"],
+            "title": slug}, 8192, 25565, True, log=log, progress=lambda d, t: None)
     log(f"INSTALL OK in {time.time()-t:.0f}s: {inst.describe()} {inst.loader_version} java {inst.java_major} launch {inst.launch_mode} {inst.launch_target}")
+    sd = inst.server_dir
+    log("server folder: " + ", ".join(sorted(p.name for p in sd.iterdir())))
+    log(f"mods: {len(list((sd / 'mods').glob('*.jar')))}")
 except Exception as e:
     log(f"INSTALL FAILED: {type(e).__name__}: {e}\n{traceback.format_exc()}"); save(); sys.exit(1)
 log("voice: " + str(voice.summary(inst)))
