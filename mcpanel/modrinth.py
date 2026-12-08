@@ -2,11 +2,13 @@
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import threading
 import zipfile
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
+from urllib.parse import unquote
 
 from . import moddeps, net, paths
 from .safezip import extract_member, safe_join
@@ -42,6 +44,24 @@ def primary_file(ver: dict) -> dict:
     return (prim or mr or files)[0]
 
 
+CDN_RE = re.compile(r"^https://cdn\.modrinth\.com/data/([A-Za-z0-9]+)/versions/([A-Za-z0-9]+)/([^/?#]+)$")
+
+
+def download_verified_by_api(url: str, target: Path) -> bool:
+    """Download a Modrinth CDN file, checking it against the checksum Modrinth's API reports
+    for that exact version/file now. False if the URL isn't a Modrinth CDN file."""
+    m = CDN_RE.match(url)
+    if not m:
+        return False
+    vid, fname = m.group(2), unquote(m.group(3))
+    ver = version(vid)
+    match = next((x for x in ver.get("files", []) if x.get("filename") == fname), None)
+    if not match or not (match.get("hashes") or {}).get("sha1"):
+        raise ValueError(f"{fname} is not part of Modrinth version {vid} any more")
+    net.download(match["url"], target, sha1=match["hashes"]["sha1"], retries=2)
+    return True
+
+
 def install_mrpack(mrpack_path, sd: Path, log, progress) -> dict:
     """Install the server side of an .mrpack into sd. Returns its dependencies dict."""
     sd = Path(sd)
@@ -63,6 +83,17 @@ def install_mrpack(mrpack_path, sd: Path, log, progress) -> dict:
                                  sha512=None if hashes.get("sha1") else hashes.get("sha512"),
                                  retries=2)
                     return f["path"]
+                except net.HashMismatch as e:
+                    # Pack lists an old checksum (the mod file was re-uploaded on Modrinth after
+                    # the pack was made). Verify against Modrinth's *current* official checksum.
+                    try:
+                        if download_verified_by_api(url, target):
+                            log(f"  ~ {f['path']}: pack checksum is outdated - verified with "
+                                "Modrinth's current checksum instead")
+                            return f["path"]
+                    except Exception as e2:
+                        e = RuntimeError(f"{e}; Modrinth API check failed: {e2}")
+                    err = e
                 except Exception as e:  # try the next mirror
                     err = e
             raise RuntimeError(f"{f['path']}: {err or 'no download URL'}")

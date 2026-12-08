@@ -19,6 +19,10 @@ class DownloadError(Exception):
     pass
 
 
+class HashMismatch(DownloadError):
+    """The file downloaded fine but its checksum is not the expected one."""
+
+
 def session() -> requests.Session:
     s = getattr(_local, "s", None)
     if s is None:
@@ -90,11 +94,20 @@ def download(url, dest, progress=None, sha1=None, sha512=None, headers=None,
                         if progress:
                             progress(done, total)
             if h1 and h1.hexdigest() != sha1.lower():
-                raise DownloadError(f"SHA1 mismatch for {dest.name}")
+                raise HashMismatch(f"SHA1 mismatch for {dest.name}")
             if h5 and h5.hexdigest() != sha512.lower():
-                raise DownloadError(f"SHA512 mismatch for {dest.name}")
+                raise HashMismatch(f"SHA512 mismatch for {dest.name}")
             os.replace(tmp, dest)
             return dest
+        except HashMismatch as e:
+            last = e
+            if attempt >= 1:          # one retry for a corrupted transfer, then report it
+                try:
+                    tmp.unlink()
+                except OSError:
+                    pass
+                raise
+            continue
         except (requests.RequestException, DownloadError, OSError) as e:
             last = e
             if isinstance(e, requests.HTTPError) and e.response is not None \

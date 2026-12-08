@@ -1,36 +1,44 @@
-"""Probe: why do some Modrinth CDN files fail their checksum?"""
-import hashlib, json, os, sys, zipfile
+"""Probe: install + start one Modrinth modpack for real and report everything."""
+import os, sys, time, traceback
 from pathlib import Path
-import requests, urllib3
 os.environ.setdefault("MCPANEL_HOME", str(Path.home() / "mcpanel-probe"))
 OUT = Path(os.environ.get("REPORT_DIR", "probe")).resolve(); OUT.mkdir(parents=True, exist_ok=True)
-from mcpanel import modrinth, net, paths
+from mcpanel import control, modrinth, paths, provision, voice
 paths.ensure_dirs()
 L = []
 def log(m): print(m, flush=True); L.append(str(m))
-log(f"python {sys.version.split()[0]} requests {requests.__version__} urllib3 {urllib3.__version__}")
-log(f"default Accept-Encoding sent by requests: {requests.utils.default_headers().get('Accept-Encoding')}")
-ver = modrinth.versions("fearnightfall")[0]
-f = modrinth.primary_file(ver); mp = paths.CACHE_DIR / f["filename"]; net.download(f["url"], mp)
-idx = json.loads(zipfile.ZipFile(mp).read("modrinth.index.json"))
-want = ["caelus", "ash_api", "TerraBlender", "JustEnoughProfessions", "Lunar", "Quark"]
-for x in idx["files"]:
-    if not any(w in x["path"] for w in want):
-        continue
-    url = x["downloads"][0]; exp = x["hashes"]
-    log(f"\n### {x['path']}  size(index)={x.get('fileSize')}")
-    for label, hdr in (("default", {}), ("identity", {"Accept-Encoding": "identity"})):
-        r = requests.get(url, headers={"User-Agent": net.UA, **hdr}, timeout=60)
-        body = r.content
-        raw = requests.get(url, headers={"User-Agent": net.UA, **hdr}, timeout=60, stream=True)
-        rawbytes = raw.raw.read(decode_content=False)
-        log(f"  [{label}] status={r.status_code} type={r.headers.get('Content-Type')} enc={r.headers.get('Content-Encoding')} "
-            f"len={len(body)} rawlen={len(rawbytes)} sha1_ok={hashlib.sha1(body).hexdigest()==exp.get('sha1')} "
-            f"sha512_ok={hashlib.sha512(body).hexdigest()==exp.get('sha512')} raw_sha1_ok={hashlib.sha1(rawbytes).hexdigest()==exp.get('sha1')}")
-    # what does Modrinth's API say about this file?
-    try:
-        vf = net.get_json(f"https://api.modrinth.com/v2/version_file/{exp['sha1']}?algorithm=sha1")
-        log(f"  API knows index sha1 -> version {vf.get('version_number')} files: " + str([(ff['filename'], ff['size']) for ff in vf.get('files', [])]))
-    except Exception as e:
-        log(f"  API lookup of index sha1: {e}")
-(OUT / "probe.md").write_text("\n".join(L))
+def save(): (OUT / "probe.md").write_text("\n".join(L))
+slug = os.environ.get("PROBE_SLUG", "fearnightfall")
+ver = modrinth.versions(slug)[0]
+log(f"## {slug} {ver['version_number']}")
+t = time.time()
+try:
+    inst = provision.create_server("Probe Pack", "modrinth", {"project_id": slug, "version_id": ver["id"],
+        "title": slug}, 8192, 25565, True, log=log, progress=lambda d, t: None)
+    log(f"INSTALL OK in {time.time()-t:.0f}s: {inst.describe()} {inst.loader_version} java {inst.java_major} launch {inst.launch_mode} {inst.launch_target}")
+except Exception as e:
+    log(f"INSTALL FAILED: {type(e).__name__}: {e}\n{traceback.format_exc()}"); save(); sys.exit(1)
+log("voice: " + str(voice.summary(inst)))
+control.start(inst, wait=15)
+end = time.time() + 900
+while time.time() < end and control.read_status(inst).get("state") not in ("running", "crashed", "stopped"):
+    time.sleep(3)
+st = control.read_status(inst)
+log(f"## state after start: {st.get('state')} exit={st.get('exit_code')} after {time.time()-t:.0f}s")
+if st.get("state") == "running":
+    time.sleep(45)
+    log("voice status: " + str(control.read_status(inst).get("voice")))
+    control.stop(inst)
+    for _ in range(120):
+        if not control.is_running(inst): break
+        time.sleep(2)
+    log(f"stopped: {control.read_status(inst).get('state')} exit={control.read_status(inst).get('exit_code')}")
+con = (inst.logs_dir / "console.log").read_text(errors="replace")
+(OUT / "console.log").write_text(con[-500000:])
+cr = inst.server_dir / "crash-reports"
+for p in (cr.glob("*.txt") if cr.exists() else []):
+    (OUT / p.name).write_text(p.read_text(errors="replace"))
+log("## error-ish lines")
+for l in [l for l in con.splitlines() if any(k in l for k in ("ERROR", "Caused by", "FATAL", "[mcpanel]", "Exception"))][:60]:
+    log("   " + l[:300])
+save()
