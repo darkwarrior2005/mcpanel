@@ -123,11 +123,11 @@ def forge_mod_ids(z: zipfile.ZipFile) -> set:
             continue
         table = ""
         for line in z.read(name).decode("utf-8", "replace").splitlines():
-            s = line.strip()
+            s = line.split("#", 1)[0].strip()
             if s.startswith("["):
-                table = s
+                table = re.sub(r"\s+", "", s)
                 continue
-            m = re.match(r'modId\s*=\s*"([^"]+)"', s)
+            m = re.match(r"""modId\s*=\s*["']([^"']+)["']""", s)
             if m and table == "[[mods]]":
                 ids.add(m.group(1))
     return ids
@@ -185,3 +185,28 @@ def mod_meta(path, kind: str) -> dict:
     else:
         deps = set(jar_info(path)["deps"])
     return {"ids": ids, "deps": deps}
+
+
+CONTENT_DIRS = ("recipes", "recipe", "loot_tables", "loot_table", "worldgen", "tags", "advancements",
+                "advancement", "dimension", "dimension_type", "structures", "structure")
+
+
+def adds_content(path) -> bool:
+    """Does this mod register blocks/items/world content in its own namespace?
+    Such a mod must be on the server; purely client-side mods never ship these."""
+    ids = mod_ids(path)
+    if not ids:
+        return False
+    try:
+        with zipfile.ZipFile(path) as z:
+            names = z.namelist()
+    except (zipfile.BadZipFile, OSError):
+        return False
+    for n in names:
+        parts = n.split("/")
+        if len(parts) > 3 and parts[1] in ids:
+            if parts[0] == "assets" and parts[2] == "blockstates":
+                return True
+            if parts[0] == "data" and parts[2] in CONTENT_DIRS:
+                return True
+    return False

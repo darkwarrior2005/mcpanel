@@ -199,8 +199,12 @@ def restore_needed_libraries(skipped: list, sd: Path, log, loader: str = "fabric
         needed |= info["deps"]
 
     for f, info in candidates:
-        if f["path"] in page_says_server and not (sd / f["path"]).exists():
+        if (sd / f["path"]).exists():
+            continue
+        if f["path"] in page_says_server:
             add(f, info, "its Modrinth page says servers need it")
+        elif moddeps.adds_content(cache / Path(f["path"]).name):
+            add(f, info, "it adds blocks/items/world content the server must know")
     changed = True
     while changed:
         changed = False
