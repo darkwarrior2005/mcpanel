@@ -1,0 +1,124 @@
+[mcpanel] Voice chat mod found: Plasmo Voice -> UDP port 25568
+[mcpanel] Launching: /usr/lib/jvm/temurin-21-jdk-amd64/bin/java -Xms1024M -Xmx3072M -XX:+IgnoreUnrecognizedVMOptions -XX:+UseG1GC -XX:+ParallelRefProcEnabled -XX:MaxGCPauseMillis=200 -XX:+UnlockExperimentalVMOptions -XX:+DisableExplicitGC -XX:+AlwaysPreTouch -XX:G1NewSizePercent=30 -XX:G1MaxNewSizePercent=40 -XX:G1HeapRegionSize=8M -XX:G1ReservePercent=20 -XX:G1HeapWastePercent=5 -XX:G1MixedGCCountTarget=4 -XX:InitiatingHeapOccupancyPercent=15 -XX:G1MixedGCLiveThresholdPercent=90 -XX:G1RSetUpdatingPauseTimePercent=5 -XX:SurvivorRatio=32 -XX:+PerfDisableSharedMem -XX:MaxTenuringThreshold=1 @libraries/net/neoforged/neoforge/21.1.268/unix_args.txt nogui
+[32m[20:36:38.725] [main/INFO] [Launcher/MODLAUNCHER]: ModLauncher running: args [--launchTarget, forgeserver, --fml.neoForgeVersion, 21.1.268, --fml.fmlVersion, 4.0.45, --fml.mcVersion, 1.21.1, --fml.neoFormVersion, 20240808.144430, nogui] 
+[m[32m[20:36:38.729] [main/INFO] [Launcher/MODLAUNCHER]: JVM identified as Eclipse Adoptium OpenJDK 64-Bit Server VM 21.0.13.1+2-LTS 
+[m[32m[20:36:38.731] [main/INFO] [Launcher/MODLAUNCHER]: ModLauncher 11.0.5+main.901c6ea8 starting: java version 21.0.13.1 by Eclipse Adoptium; OS Linux arch amd64 version 7.0.0-1020-azure 
+[m[32m[20:36:38.838] [main/INFO] [loading.ImmediateWindowHandler/]: ImmediateWindowProvider not loading because launch target is forgeserver 
+[m[32m[20:36:38.893] [main/INFO] [mixin/]: SpongePowered MIXIN Subsystem Version=0.8.7 Source=union:/home/runner/mcpanel/servers/voice-plasmo/server/libraries/net/fabricmc/sponge-mixin/0.16.4+mixin.0.8.7/sponge-mixin-0.16.4+mixin.0.8.7.jar%2373!/ Service=ModLauncher Env=SERVER 
+[m[32m[20:36:39.255] [main/INFO] [loading.moddiscovery.ModDiscoverer/SCAN]: Found mod file "server-1.21.1-20240808.144430-srg.jar" [locator: production server provider +net.neoforged:neoforge:21.1.268:server] 
+[m[32m[20:36:39.280] [main/INFO] [loading.moddiscovery.ModDiscoverer/SCAN]: Found mod file "neoforge-21.1.268-universal.jar" [locator: PathBasedLocator[name=neoforge, paths=[libraries/net/neoforged/neoforge/21.1.268/neoforge-21.1.268-universal.jar]], reader: mod manifest] 
+[m[32m[20:36:39.291] [main/INFO] [loading.moddiscovery.ModDiscoverer/SCAN]: Found mod file "plasmovoice-neoforge-1.21.1-2.1.17.jar" [locator: {mods folder locator at /home/runner/mcpanel/servers/voice-plasmo/server/mods}, reader: mod manifest] 
+[m[32m[20:36:39.405] [main/INFO] [loading.moddiscovery.locators.JarInJarDependencyLocator/]: Found 2 dependencies adding them to mods collection 
+[m[32m[20:36:39.405] [main/INFO] [loading.moddiscovery.ModDiscoverer/SCAN]: Found gamelibrary file "mixinextras-neoforge-0.5.5.jar" [parent: neoforge-21.1.268-universal.jar, locator: jarinjar, reader: mod manifest] 
+[m[32m[20:36:39.406] [main/INFO] [loading.moddiscovery.ModDiscoverer/SCAN]: Found library file "net.neoforged.neoforge-coremods-21.1.268.jar" [parent: neoforge-21.1.268-universal.jar, locator: jarinjar, reader: mod manifest] 
+[m[32m[20:36:39.407] [main/INFO] [loading.moddiscovery.ModDiscoverer/]: 
+     Mod List:
+		Name Version (Mod Id)
+
+		Minecraft 1.21.1 (minecraft)
+		NeoForge 21.1.268 (neoforge)
+		Plasmo Voice 2.1.17 (plasmovoice) 
+[m[32m[20:36:40.076] [main/INFO] [LaunchServiceHandler/MODLAUNCHER]: Launching target 'forgeserver' with arguments [nogui] 
+[mWARN StatusConsoleListener Advanced terminal features are not available in this environment
+[20:36:41] [main/INFO] [MixinExtras|Service/]: Initializing MixinExtras via com.llamalad7.mixinextras.service.MixinExtrasServiceImpl(version=0.5.5).
+[20:36:47] [modloading-worker-0/INFO] [ne.ne.ne.co.NeoForgeMod/NEOFORGE-MOD]: NeoForge mod loading, version 21.1.268, for MC 1.21.1
+[20:36:48] [main/INFO] [mojang/YggdrasilAuthenticationService]: Environment: Environment[sessionHost=https://sessionserver.mojang.com, servicesHost=https://api.minecraftservices.com, name=PROD]
+[20:36:48] [main/WARN] [minecraft/VanillaPackResourcesBuilder]: Assets URL 'union:/home/runner/mcpanel/servers/voice-plasmo/server/libraries/net/minecraft/server/1.21.1-20240808.144430/server-1.21.1-20240808.144430-srg.jar%23118!/assets/.mcassetsroot' uses unexpected schema
+[20:36:48] [main/WARN] [minecraft/VanillaPackResourcesBuilder]: Assets URL 'union:/home/runner/mcpanel/servers/voice-plasmo/server/libraries/net/minecraft/server/1.21.1-20240808.144430/server-1.21.1-20240808.144430-srg.jar%23118!/data/.mcassetsroot' uses unexpected schema
+[20:36:49] [main/INFO] [minecraft/Main]: No existing world data, creating new world
+[20:36:50] [main/INFO] [minecraft/RecipeManager]: Loaded 1290 recipes
+[20:36:50] [main/INFO] [minecraft/AdvancementTree]: Loaded 1399 advancements
+[20:36:50] [Server thread/INFO] [minecraft/DedicatedServer]: Starting minecraft server version 1.21.1
+[20:36:50] [Server thread/INFO] [minecraft/DedicatedServer]: Loading properties
+[20:36:50] [Server thread/INFO] [minecraft/DedicatedServer]: Default game type: SURVIVAL
+[20:36:50] [Server thread/INFO] [minecraft/MinecraftServer]: Generating keypair
+[20:36:50] [Server thread/INFO] [minecraft/DedicatedServer]: Starting Minecraft server on *:25568
+[20:36:50] [Server thread/INFO] [minecraft/ServerConnectionListener]: Using epoll channel type
+[20:36:51] [Server thread/INFO] [minecraft/DedicatedServer]: Preparing level "world"
+[20:36:56] [Server thread/INFO] [minecraft/MinecraftServer]: Preparing start region for dimension minecraft:overworld
+[20:36:56] [Worker-Main-3/INFO] [minecraft/LoggerChunkProgressListener]: Preparing spawn area: 2%
+[20:36:57] [Worker-Main-2/INFO] [minecraft/LoggerChunkProgressListener]: Preparing spawn area: 2%
+[20:36:57] [Worker-Main-3/INFO] [minecraft/LoggerChunkProgressListener]: Preparing spawn area: 2%
+[20:36:58] [Worker-Main-2/INFO] [minecraft/LoggerChunkProgressListener]: Preparing spawn area: 18%
+[20:36:58] [Worker-Main-2/INFO] [minecraft/LoggerChunkProgressListener]: Preparing spawn area: 18%
+[20:36:59] [Worker-Main-2/INFO] [minecraft/LoggerChunkProgressListener]: Preparing spawn area: 22%
+[20:36:59] [Worker-Main-3/INFO] [minecraft/LoggerChunkProgressListener]: Preparing spawn area: 51%
+[20:37:00] [Worker-Main-1/INFO] [minecraft/LoggerChunkProgressListener]: Preparing spawn area: 51%
+[20:37:00] [Worker-Main-1/INFO] [minecraft/LoggerChunkProgressListener]: Preparing spawn area: 69%
+[20:37:01] [Server thread/INFO] [minecraft/LoggerChunkProgressListener]: Time elapsed: 4112 ms
+[20:37:01] [Server thread/INFO] [minecraft/DedicatedServer]: Done (10.057s)! For help, type "help"
+[20:37:01] [Server thread/INFO] [ne.ne.ne.se.pe.PermissionAPI/]: Successfully initialized permission handler neoforge:default_handler
+[20:37:01] [Server thread/INFO] [PlasmoVoice/]: EpollDatagramChannel UDP server is started on /[0:0:0:0:0:0:0:0%0]:25568
+[mcpanel] Voice chat (Plasmo Voice) is listening on UDP 25568
+[mcpanel] Restart requested - stopping server...
+[20:37:21] [Server thread/INFO] [minecraft/MinecraftServer]: Stopping the server
+[20:37:21] [Server thread/INFO] [PlasmoVoice/]: UDP server is stopped
+[20:37:21] [Server thread/INFO] [minecraft/MinecraftServer]: Stopping server
+[20:37:21] [Server thread/INFO] [minecraft/MinecraftServer]: Saving players
+[20:37:21] [Server thread/INFO] [minecraft/MinecraftServer]: Saving worlds
+[20:37:21] [Server thread/INFO] [minecraft/MinecraftServer]: Saving chunks for level 'ServerLevel[world]'/minecraft:overworld
+[20:37:22] [Server thread/INFO] [minecraft/MinecraftServer]: Saving chunks for level 'ServerLevel[world]'/minecraft:the_nether
+[20:37:22] [Server thread/INFO] [minecraft/MinecraftServer]: Saving chunks for level 'ServerLevel[world]'/minecraft:the_end
+[20:37:22] [Server thread/INFO] [minecraft/MinecraftServer]: ThreadedAnvilChunkStorage (world): All chunks are saved
+[20:37:22] [Server thread/INFO] [minecraft/MinecraftServer]: ThreadedAnvilChunkStorage (DIM-1): All chunks are saved
+[20:37:22] [Server thread/INFO] [minecraft/MinecraftServer]: ThreadedAnvilChunkStorage (DIM1): All chunks are saved
+[20:37:22] [Server thread/INFO] [minecraft/MinecraftServer]: ThreadedAnvilChunkStorage: All dimensions are saved
+[mcpanel] Server process exited (code 0)
+[mcpanel] Restarting...
+[mcpanel] Voice chat mod found: Plasmo Voice -> UDP port 24465
+[mcpanel] Launching: /usr/lib/jvm/temurin-21-jdk-amd64/bin/java -Xms1024M -Xmx3072M -XX:+IgnoreUnrecognizedVMOptions -XX:+UseG1GC -XX:+ParallelRefProcEnabled -XX:MaxGCPauseMillis=200 -XX:+UnlockExperimentalVMOptions -XX:+DisableExplicitGC -XX:+AlwaysPreTouch -XX:G1NewSizePercent=30 -XX:G1MaxNewSizePercent=40 -XX:G1HeapRegionSize=8M -XX:G1ReservePercent=20 -XX:G1HeapWastePercent=5 -XX:G1MixedGCCountTarget=4 -XX:InitiatingHeapOccupancyPercent=15 -XX:G1MixedGCLiveThresholdPercent=90 -XX:G1RSetUpdatingPauseTimePercent=5 -XX:SurvivorRatio=32 -XX:+PerfDisableSharedMem -XX:MaxTenuringThreshold=1 @libraries/net/neoforged/neoforge/21.1.268/unix_args.txt nogui
+[32m[20:37:27.780] [main/INFO] [Launcher/MODLAUNCHER]: ModLauncher running: args [--launchTarget, forgeserver, --fml.neoForgeVersion, 21.1.268, --fml.fmlVersion, 4.0.45, --fml.mcVersion, 1.21.1, --fml.neoFormVersion, 20240808.144430, nogui] 
+[m[32m[20:37:27.782] [main/INFO] [Launcher/MODLAUNCHER]: JVM identified as Eclipse Adoptium OpenJDK 64-Bit Server VM 21.0.13.1+2-LTS 
+[m[32m[20:37:27.783] [main/INFO] [Launcher/MODLAUNCHER]: ModLauncher 11.0.5+main.901c6ea8 starting: java version 21.0.13.1 by Eclipse Adoptium; OS Linux arch amd64 version 7.0.0-1020-azure 
+[m[32m[20:37:27.887] [main/INFO] [loading.ImmediateWindowHandler/]: ImmediateWindowProvider not loading because launch target is forgeserver 
+[m[32m[20:37:27.940] [main/INFO] [mixin/]: SpongePowered MIXIN Subsystem Version=0.8.7 Source=union:/home/runner/mcpanel/servers/voice-plasmo/server/libraries/net/fabricmc/sponge-mixin/0.16.4+mixin.0.8.7/sponge-mixin-0.16.4+mixin.0.8.7.jar%2373!/ Service=ModLauncher Env=SERVER 
+[m[32m[20:37:28.341] [main/INFO] [loading.moddiscovery.ModDiscoverer/SCAN]: Found mod file "server-1.21.1-20240808.144430-srg.jar" [locator: production server provider +net.neoforged:neoforge:21.1.268:server] 
+[m[32m[20:37:28.362] [main/INFO] [loading.moddiscovery.ModDiscoverer/SCAN]: Found mod file "neoforge-21.1.268-universal.jar" [locator: PathBasedLocator[name=neoforge, paths=[libraries/net/neoforged/neoforge/21.1.268/neoforge-21.1.268-universal.jar]], reader: mod manifest] 
+[m[32m[20:37:28.372] [main/INFO] [loading.moddiscovery.ModDiscoverer/SCAN]: Found mod file "plasmovoice-neoforge-1.21.1-2.1.17.jar" [locator: {mods folder locator at /home/runner/mcpanel/servers/voice-plasmo/server/mods}, reader: mod manifest] 
+[m[32m[20:37:28.477] [main/INFO] [loading.moddiscovery.locators.JarInJarDependencyLocator/]: Found 2 dependencies adding them to mods collection 
+[m[32m[20:37:28.477] [main/INFO] [loading.moddiscovery.ModDiscoverer/SCAN]: Found gamelibrary file "mixinextras-neoforge-0.5.5.jar" [parent: neoforge-21.1.268-universal.jar, locator: jarinjar, reader: mod manifest] 
+[m[32m[20:37:28.477] [main/INFO] [loading.moddiscovery.ModDiscoverer/SCAN]: Found library file "net.neoforged.neoforge-coremods-21.1.268.jar" [parent: neoforge-21.1.268-universal.jar, locator: jarinjar, reader: mod manifest] 
+[m[32m[20:37:28.478] [main/INFO] [loading.moddiscovery.ModDiscoverer/]: 
+     Mod List:
+		Name Version (Mod Id)
+
+		Minecraft 1.21.1 (minecraft)
+		NeoForge 21.1.268 (neoforge)
+		Plasmo Voice 2.1.17 (plasmovoice) 
+[m[32m[20:37:29.149] [main/INFO] [LaunchServiceHandler/MODLAUNCHER]: Launching target 'forgeserver' with arguments [nogui] 
+[mWARN StatusConsoleListener Advanced terminal features are not available in this environment
+[20:37:30] [main/INFO] [MixinExtras|Service/]: Initializing MixinExtras via com.llamalad7.mixinextras.service.MixinExtrasServiceImpl(version=0.5.5).
+[20:37:36] [modloading-worker-0/INFO] [ne.ne.ne.co.NeoForgeMod/NEOFORGE-MOD]: NeoForge mod loading, version 21.1.268, for MC 1.21.1
+[20:37:36] [main/INFO] [mojang/YggdrasilAuthenticationService]: Environment: Environment[sessionHost=https://sessionserver.mojang.com, servicesHost=https://api.minecraftservices.com, name=PROD]
+[20:37:37] [main/WARN] [minecraft/VanillaPackResourcesBuilder]: Assets URL 'union:/home/runner/mcpanel/servers/voice-plasmo/server/libraries/net/minecraft/server/1.21.1-20240808.144430/server-1.21.1-20240808.144430-srg.jar%23118!/assets/.mcassetsroot' uses unexpected schema
+[20:37:37] [main/WARN] [minecraft/VanillaPackResourcesBuilder]: Assets URL 'union:/home/runner/mcpanel/servers/voice-plasmo/server/libraries/net/minecraft/server/1.21.1-20240808.144430/server-1.21.1-20240808.144430-srg.jar%23118!/data/.mcassetsroot' uses unexpected schema
+[20:37:38] [main/INFO] [minecraft/RecipeManager]: Loaded 1290 recipes
+[20:37:38] [main/INFO] [minecraft/AdvancementTree]: Loaded 1399 advancements
+[20:37:39] [Server thread/INFO] [minecraft/DedicatedServer]: Starting minecraft server version 1.21.1
+[20:37:39] [Server thread/INFO] [minecraft/DedicatedServer]: Loading properties
+[20:37:39] [Server thread/INFO] [minecraft/DedicatedServer]: Default game type: SURVIVAL
+[20:37:39] [Server thread/INFO] [minecraft/MinecraftServer]: Generating keypair
+[20:37:39] [Server thread/INFO] [minecraft/DedicatedServer]: Starting Minecraft server on *:25568
+[20:37:39] [Server thread/INFO] [minecraft/ServerConnectionListener]: Using epoll channel type
+[20:37:39] [Server thread/INFO] [minecraft/DedicatedServer]: Preparing level "world"
+[20:37:42] [Server thread/INFO] [minecraft/MinecraftServer]: Preparing start region for dimension minecraft:overworld
+[20:37:42] [Worker-Main-1/INFO] [minecraft/LoggerChunkProgressListener]: Preparing spawn area: 0%
+[20:37:42] [Server thread/INFO] [minecraft/LoggerChunkProgressListener]: Time elapsed: 495 ms
+[20:37:42] [Server thread/INFO] [minecraft/DedicatedServer]: Done (3.177s)! For help, type "help"
+[20:37:42] [Server thread/INFO] [ne.ne.ne.se.pe.PermissionAPI/]: Successfully initialized permission handler neoforge:default_handler
+[20:37:42] [Server thread/INFO] [PlasmoVoice/]: EpollDatagramChannel UDP server is started on /[0:0:0:0:0:0:0:0%0]:24465
+[mcpanel] Voice chat (Plasmo Voice) is listening on UDP 24465
+[mcpanel] Stop requested - saving and stopping server...
+[20:37:49] [Server thread/INFO] [minecraft/MinecraftServer]: Stopping the server
+[20:37:49] [Server thread/INFO] [PlasmoVoice/]: UDP server is stopped
+[20:37:49] [Server thread/INFO] [minecraft/MinecraftServer]: Stopping server
+[20:37:49] [Server thread/INFO] [minecraft/MinecraftServer]: Saving players
+[20:37:49] [Server thread/INFO] [minecraft/MinecraftServer]: Saving worlds
+[20:37:49] [Server thread/INFO] [minecraft/MinecraftServer]: Saving chunks for level 'ServerLevel[world]'/minecraft:overworld
+[20:37:49] [Server thread/INFO] [minecraft/MinecraftServer]: Saving chunks for level 'ServerLevel[world]'/minecraft:the_end
+[20:37:49] [Server thread/INFO] [minecraft/MinecraftServer]: Saving chunks for level 'ServerLevel[world]'/minecraft:the_nether
+[20:37:49] [Server thread/INFO] [minecraft/MinecraftServer]: ThreadedAnvilChunkStorage (world): All chunks are saved
+[20:37:49] [Server thread/INFO] [minecraft/MinecraftServer]: ThreadedAnvilChunkStorage (DIM1): All chunks are saved
+[20:37:49] [Server thread/INFO] [minecraft/MinecraftServer]: ThreadedAnvilChunkStorage (DIM-1): All chunks are saved
+[20:37:49] [Server thread/INFO] [minecraft/MinecraftServer]: ThreadedAnvilChunkStorage: All dimensions are saved
+[mcpanel] Server process exited (code 0)

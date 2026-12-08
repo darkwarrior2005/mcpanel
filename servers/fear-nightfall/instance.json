@@ -1,0 +1,24 @@
+{
+  "id": "fear-nightfall",
+  "name": "Fear Nightfall",
+  "mc_version": "1.20.1",
+  "loader": "forge",
+  "loader_version": "47.4.8",
+  "source": {
+    "type": "import",
+    "source": "https://mediafilez.forgecdn.net/files/9389/89/Fear_Nightfall_1.2.0_ServerPack.zip"
+  },
+  "java_major": 17,
+  "java_path": "",
+  "memory_mb": 8192,
+  "min_memory_mb": 1024,
+  "jvm_args": "",
+  "aikar_flags": true,
+  "launch_mode": "argsfile",
+  "launch_target": "libraries/net/minecraftforge/forge/1.20.1-47.4.8/unix_args.txt",
+  "autostart": false,
+  "auto_restart": true,
+  "backup_interval_h": 0.0,
+  "backup_keep": 5,
+  "created": 1796762273.0951276
+}
