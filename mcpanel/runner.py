@@ -46,6 +46,9 @@ RE_STOPPING = re.compile(r"Stopping (the )?server")
 RE_JAVA_REQ = re.compile(r"requires (?:version )?(\d+) or later of '[^']*' \(java\)")
 RE_JAVA_FIX = re.compile(r"Replace '[^']*' \(java\) (\d+) with version (\d+)")
 RE_MISSING = re.compile(r"requires .* of (\S+), which is missing")
+# the server failed for good while starting (Forge sometimes keeps the JVM alive after this)
+RE_FATAL = re.compile(r"Mod Loading has failed|Failed to start the minecraft server|"
+                      r"This crash report has been saved to|Crash report saved to")
 RE_CLASSFILE = re.compile(r"class file version (\d+)\.0\)?.*only recognizes class file versions up to")
 
 
@@ -145,6 +148,7 @@ class Runner:
         self.java_fixed = False
         self.voice_status: list = []
         self.reexec = False
+        self.fatal = False
         inst.logs_dir.mkdir(parents=True, exist_ok=True)
         log = inst.logs_dir / "console.log"
         try:
@@ -218,8 +222,42 @@ class Runner:
         except Exception as e:
             self.emit(f"Could not switch Java version: {e}", panel=True)
 
+    def _fatal_start(self, p) -> None:
+        """Mods failed to load: explain why, and end a JVM that hangs instead of exiting."""
+        time.sleep(3)
+        try:
+            cr = self.inst.server_dir / "crash-reports"
+            reports = sorted(cr.glob("*.txt"), key=lambda x: x.stat().st_mtime) if cr.exists() else []
+            if reports and reports[-1].stat().st_mtime >= (self.started_at or 0) - 5:
+                txt = reports[-1].read_text(errors="replace")
+                self.emit(f"Crash report: {reports[-1].relative_to(self.inst.server_dir)}", panel=True)
+                shown = 0
+                for ln in txt.splitlines():
+                    s = ln.strip()
+                    if s.startswith(("Description:", "Failure message:", "Suspected Mod")) or \
+                            (shown and 0 < shown < 4 and s and not s.startswith("at ")):
+                        self.emit("  " + s[:240], panel=True)
+                        shown += 1
+                    if shown >= 6:
+                        break
+        except OSError:
+            pass
+        try:
+            p.wait(20)
+        except subprocess.TimeoutExpired:
+            self.emit("The server is stuck after the crash - stopping it.", panel=True)
+            self._signal(p, signal.SIGTERM)
+            try:
+                p.wait(15)
+            except subprocess.TimeoutExpired:
+                self._signal(p, signal.SIGKILL)
+
     def parse(self, line: str) -> None:
         plain = ANSI.sub("", line)
+        if self.state in ("starting", "restarting") and not self.fatal and RE_FATAL.search(plain):
+            self.fatal = True
+            self.emit("The server crashed while loading mods.", panel=True)
+            threading.Thread(target=self._fatal_start, args=(self.proc,), daemon=True).start()
         if self.state in ("starting", "restarting"):
             m = RE_JAVA_FIX.search(plain)   # Fabric's own suggested fix wins
             if m:
@@ -431,6 +469,7 @@ class Runner:
     # ------------------------------------------------------------ main loop
     def start_server(self) -> None:
         self.voice_status = []
+        self.fatal = False
         try:
             voice.ensure_ports(self.inst, log=lambda m: self.emit(m, panel=True))
             for m in voice.summary(self.inst):
@@ -489,6 +528,12 @@ class Runner:
                     self.emit("Restarting...", panel=True)
                     self.reexec = True
                     self.set_state("restarting")
+                    break
+                if self.fatal and not self.stop_requested:
+                    self.emit("Not restarting automatically: the mods failed to load, so it would "
+                              "fail again. Fix the problem above (see the crash report), then Start.",
+                              panel=True)
+                    self.set_state("crashed")
                     break
                 if self.stop_requested or rc == 0:
                     self.set_state("stopped")

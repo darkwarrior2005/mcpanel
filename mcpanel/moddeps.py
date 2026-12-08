@@ -142,3 +142,46 @@ def mod_ids(path) -> set:
     except (zipfile.BadZipFile, OSError, KeyError):
         pass
     return ids
+
+
+FORGE_IGNORE = {"minecraft", "forge", "neoforge", "java", "fml", "javafml", "lowcodefml"}
+
+
+def forge_required_deps(z: zipfile.ZipFile) -> set:
+    """Mods a (Neo)Forge jar requires on the server (mandatory / type=required, side != CLIENT)."""
+    deps = set()
+    for name in ("META-INF/neoforge.mods.toml", "META-INF/mods.toml"):
+        if name not in z.namelist():
+            continue
+        cur = None
+        entries = []
+        for line in z.read(name).decode("utf-8", "replace").splitlines():
+            s = line.split("#", 1)[0].strip()
+            if s.startswith("["):
+                cur = {} if s.startswith("[[dependencies") else None
+                if cur is not None:
+                    entries.append(cur)
+                continue
+            m = re.match(r'(\w+)\s*=\s*"?([^"]*)"?', s)
+            if cur is not None and m:
+                cur[m.group(1)] = m.group(2).strip()
+        for d in entries:
+            mid = d.get("modId", "")
+            required = d.get("mandatory", "").lower() == "true" or d.get("type", "").lower() == "required"
+            if mid and required and d.get("side", "BOTH").upper() != "CLIENT" and mid not in FORGE_IGNORE:
+                deps.add(mid)
+    return deps
+
+
+def mod_meta(path, kind: str) -> dict:
+    """{'ids', 'deps'} for a jar; kind 'forge' (Forge/NeoForge) or 'fabric' (Fabric/Quilt)."""
+    ids = mod_ids(path)
+    if kind == "forge":
+        try:
+            with zipfile.ZipFile(path) as z:
+                deps = forge_required_deps(z)
+        except (zipfile.BadZipFile, OSError, KeyError):
+            deps = set()
+    else:
+        deps = set(jar_info(path)["deps"])
+    return {"ids": ids, "deps": deps}

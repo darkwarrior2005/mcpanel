@@ -129,20 +129,41 @@ def install_mrpack(mrpack_path, sd: Path, log, progress) -> dict:
                     if (f.get("env") or {}).get("server") == "unsupported"
                     and f["path"].startswith("mods/") and f["path"].endswith(".jar")]
     if skipped_mods:
-        restore_needed_libraries(skipped_mods, sd, log)
+        deps = index.get("dependencies", {})
+        loader = next((ln for key, ln in (("neoforge", "neoforge"), ("forge", "forge"),
+                                          ("quilt-loader", "quilt"), ("fabric-loader", "fabric"))
+                       if key in deps), "fabric")
+        log(f"Checking the {len(skipped_mods)} client-only mods for ones the server needs...")
+        restore_needed_libraries(skipped_mods, sd, log, loader)
     return index.get("dependencies", {})
 
 
-def restore_needed_libraries(skipped: list, sd: Path, log) -> None:
-    """Some packs mark libraries as client-only although server mods require them.
-    Download the skipped mods, and put back any that provide a missing dependency."""
-    installed = moddeps.scan_dir(sd / "mods")
-    missing = moddeps.missing_deps(installed)
-    if not missing:
-        return
-    log(f"Server mods need {', '.join(sorted(missing))} - checking the pack's client-only files...")
+def restore_needed_libraries(skipped: list, sd: Path, log, loader: str = "fabric") -> None:
+    """Packs sometimes mark mods as client-only although the server needs them (e.g. a mod
+    that adds blocks). Put a skipped mod back when
+      1. the mod's own Modrinth page says servers require it, or
+      2. an installed server mod depends on it (Fabric/Quilt or Forge/NeoForge metadata)."""
+    kind = "forge" if loader in ("forge", "neoforge") else "fabric"
+    ignore = moddeps.FORGE_IGNORE if kind == "forge" else moddeps.IGNORE
     cache = paths.CACHE_DIR / "skipped-mods"
     cache.mkdir(parents=True, exist_ok=True)
+
+    # 1. what each mod's own page says
+    by_project = {}
+    for f in skipped:
+        for url in f.get("downloads") or []:
+            m = CDN_RE.match(url)
+            if m:
+                by_project.setdefault(m.group(1), f)
+    page_says_server = {}
+    pids = list(by_project)
+    for i in range(0, len(pids), 100):
+        try:
+            for p in net.get_json(f"{API}/projects", params={"ids": json.dumps(pids[i:i + 100])}):
+                if p.get("server_side") == "required" and p["id"] in by_project:
+                    page_says_server[by_project[p["id"]]["path"]] = p.get("title", p["id"])
+        except Exception as e:
+            log(f"  (could not check mod pages: {e})")
 
     def fetch(f):
         target = cache / Path(f["path"]).name
@@ -151,28 +172,47 @@ def restore_needed_libraries(skipped: list, sd: Path, log) -> None:
                 try:
                     net.download(url, target, sha1=(f.get("hashes") or {}).get("sha1"), retries=2)
                     break
+                except net.HashMismatch:
+                    try:
+                        if download_verified_by_api(url, target):
+                            break
+                    except Exception:
+                        continue
                 except Exception:
                     continue
-        return f, (moddeps.jar_info(target) if target.exists() else None)
+        return f, (moddeps.mod_meta(target, kind) if target.exists() else None)
 
     with ThreadPoolExecutor(max_workers=8) as ex:
         candidates = [r for r in ex.map(fetch, skipped) if r[1]]
-    provided = set().union(*(i["ids"] for i in installed.values()))
+
+    installed = {p.name: moddeps.mod_meta(p, kind) for p in sorted((sd / "mods").glob("*.jar"))}
+    provided = set().union(*(i["ids"] for i in installed.values())) if installed else set()
+    needed = set().union(*(i["deps"] for i in installed.values())) if installed else set()
+
+    def add(f, info, why):
+        nonlocal provided, needed
+        target = safe_join(sd, f["path"])
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(cache / Path(f["path"]).name, target)
+        log(f"  + {f['path']}  (pack marks it client-only, but {why})")
+        provided |= info["ids"]
+        needed |= info["deps"]
+
+    for f, info in candidates:
+        if f["path"] in page_says_server and not (sd / f["path"]).exists():
+            add(f, info, "its Modrinth page says servers need it")
     changed = True
-    while missing and changed:
+    while changed:
         changed = False
+        missing = needed - provided - ignore
         for f, info in candidates:
             if info["ids"] & missing and not (sd / f["path"]).exists():
-                target = safe_join(sd, f["path"])
-                target.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy(cache / Path(f["path"]).name, target)
-                log(f"  + {f['path']}  (pack marks it client-only, but the server needs "
-                    f"{', '.join(sorted(info['ids'] & missing))})")
-                provided |= info["ids"]
-                missing = (missing | (info["deps"] - moddeps.IGNORE)) - provided
+                add(f, info, f"the server needs {', '.join(sorted(info['ids'] & missing))}")
                 changed = True
+    missing = needed - provided - ignore
     if missing:
-        log(f"WARNING: still missing dependencies: {', '.join(sorted(missing))}")
+        log(f"Note: some mods list dependencies that aren't in the pack: "
+            f"{', '.join(sorted(missing))} (usually fine if the server starts)")
 
 
 # ---------------------------------------------------------------- single mods
