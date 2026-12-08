@@ -82,11 +82,24 @@ def create_server(name: str, kind: str, params: dict, memory_mb: int, port: int,
         else:
             mode, _ = loaders.detect_launch(sd)
             ins = loaders.find_installer(sd)
+            declared = importer.pack_loader(sd)
             if ins and mode in (None, "script"):
                 log(f"Running the pack's bundled installer {ins.name} ...")
                 loaders.run_installer(java, ins, ["--installServer"], sd, log)
-            launch = loaders.detect_launch(sd)
-            inst.loader, inst.loader_version = importer.detect_loader(sd)
+                launch = loaders.detect_launch(sd)
+                inst.loader, inst.loader_version = importer.detect_loader(sd)
+            elif declared and mode in (None, "script"):
+                # ServerPackCreator-style pack: its start script installs the loader itself and
+                # may stop to ask questions. Install the declared loader directly instead.
+                ml, mlv, mcv = declared
+                log(f"Server pack needs {ml} {mlv or '(latest)'} for Minecraft {mcv} "
+                    "(from variables.txt) - installing it directly, no start script needed")
+                lv2, launch = loaders.install(ml, sd, mcv, mlv, java, log, progress)
+                inst.loader, inst.loader_version = ml, lv2 or mlv
+                inst.mc_version = inst.mc_version or mcv
+            else:
+                launch = loaders.detect_launch(sd)
+                inst.loader, inst.loader_version = importer.detect_loader(sd)
 
         inst.launch_mode, inst.launch_target = (launch if launch and launch[0] else ("", ""))
         if inst.launch_mode:

@@ -118,3 +118,26 @@ def detect_loader(sd: Path):
     if "server.jar" in names or any(n.startswith("minecraft_server") for n in names):
         return ("unknown" if (sd / "mods").exists() else "vanilla"), ""
     return "unknown", ""
+
+
+def read_variables(sd) -> dict:
+    """KEY=VALUE pairs from a ServerPackCreator-style variables.txt (empty if none)."""
+    f = Path(sd) / "variables.txt"
+    out = {}
+    if f.exists():
+        for line in f.read_text(errors="replace").splitlines():
+            line = line.strip()
+            if line and not line.startswith("#") and "=" in line:
+                k, v = line.split("=", 1)
+                out[k.strip()] = v.strip().strip('"').strip("'")
+    return out
+
+
+def pack_loader(sd):
+    """(loader, loader_version, mc_version) a server pack declares in variables.txt, or None."""
+    v = read_variables(sd)
+    ml = v.get("MODLOADER", "").lower()
+    mc = v.get("MINECRAFT_VERSION", "")
+    if ml in ("forge", "neoforge", "fabric", "quilt") and mc:
+        return ml, v.get("MODLOADER_VERSION", ""), mc
+    return None
