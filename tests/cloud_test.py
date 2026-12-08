@@ -348,6 +348,81 @@ def test_voice():
         stop_and_check_saved(inst)
 
 
+FEAR_SERVER_PACK = ("https://mediafilez.forgecdn.net/files/9389/89/"
+                    "Fear_Nightfall_1.2.0_ServerPack.zip")   # official server pack, CurseForge
+
+
+def crash_lines(inst) -> str:
+    return " / ".join(l.split("[mcpanel]")[-1].strip() for l in console_text(inst).splitlines()
+                      if "[mcpanel]" in l and ("failed:" in l or "Description" in l))[:600]
+
+
+@step("Fear Nightfall 1.2.0 - official server pack imported like a user would")
+def test_fear_nightfall():
+    t = time.time()
+    inst = create("Fear Nightfall", "import", {"source": FEAR_SERVER_PACK}, mem=8192)
+    mods = len(list((inst.server_dir / "mods").glob("*.jar")))
+    check(f"Fear Nightfall: imported ({time.time() - t:.0f}s)",
+          inst.loader == "forge" and inst.launch_mode == "argsfile" and mods > 200,
+          f"{mods} mods, Forge {inst.loader_version}, Java {inst.java_major}, {inst.launch_mode}")
+    vs = voice.summary(inst)
+    check("Fear Nightfall: its proximity voice chat is detected",
+          any(m["id"] == "voicechat" for m in vs), ", ".join(f"{m['name']} UDP {m['port']}" for m in vs))
+    if not start_and_wait(inst, 1200):
+        check("Fear Nightfall: crash reason", False, crash_lines(inst))
+        return inst
+    try:
+        info = ping(inst.port)
+        check("Fear Nightfall: answers multiplayer ping", "version" in info,
+              f"version={info.get('version', {}).get('name')}")
+    except Exception as e:
+        check("Fear Nightfall: answers multiplayer ping", False, str(e))
+    port = voice.effective_port(inst, "voicechat")
+    check(f"Fear Nightfall: voice chat listening on UDP {port}", wait_voice(inst, port))
+    cr = inst.server_dir / "crash-reports"
+    crash = list(cr.glob("*.txt")) if cr.exists() else []
+    check("Fear Nightfall: no crash reports", not crash, ", ".join(p.name for p in crash))
+    b = backups.create_backup(inst, "world", log=lambda m: log("   " + m))
+    check("Fear Nightfall: world backup while running", b.exists(), f"{b.stat().st_size // (1024 * 1024)} MB")
+    stop_and_check_saved(inst)
+    return inst
+
+
+@step("Fear Nightfall on Modrinth (old v1.0.11) - installs; a pack crash is reported clearly")
+def test_fear_modrinth():
+    hits = modrinth.search("fear nightfall")
+    hit = next((h for h in hits if h.get("slug") == "fearnightfall"), None)
+    if not check("Fear Nightfall found on Modrinth", hit is not None):
+        return
+    ver = modrinth.versions(hit["project_id"])[0]
+    lines = []
+    t = time.time()
+    try:
+        inst = provision.create_server("Fear Nightfall MR", "modrinth",
+                                       {"project_id": hit["project_id"], "version_id": ver["id"],
+                                        "title": hit["title"]}, 8192, instances.next_free_port(), True,
+                                       log=lambda m: (lines.append(str(m)), print("   ", m, flush=True)),
+                                       progress=lambda d, t: None)
+    except Exception as e:
+        check(f"Fear Nightfall (Modrinth {ver['version_number']}): installs", False, str(e))
+        return
+    (REPORT / "install-fear-modrinth.log").write_text("\n".join(lines))
+    fixed = [l for l in lines if "checksum is outdated" in l]
+    check(f"Fear Nightfall (Modrinth {ver['version_number']}): installs ({time.time() - t:.0f}s)", True,
+          f"{len(fixed)} files with outdated pack checksums verified via Modrinth")
+    control.start(inst, wait=15)
+    wait_for(lambda: state(inst) in ("running", "crashed", "stopped"), 900, 3)
+    st = state(inst)
+    if st == "running":
+        check("Fear Nightfall (Modrinth): server runs", True, "the pack works now")
+        stop_and_check_saved(inst)
+    else:
+        check("Fear Nightfall (Modrinth): pack's crash detected quickly, not left 'starting'",
+              st == "crashed" and not control.is_running(inst), f"state={st}")
+        check("Fear Nightfall (Modrinth): console names the failing mods", "failed:" in console_text(inst),
+              crash_lines(inst))
+
+
 @step("NeoForge server (installer + args file)")
 def test_neoforge():
     inst = create("Cloud NeoForge", "basic", {"loader": "neoforge", "mc_version": "1.21.1"})
@@ -454,6 +529,8 @@ def main():
     fabric = test_fabric()
     test_modrinth()
     test_voice()
+    test_fear_nightfall()
+    test_fear_modrinth()
     test_neoforge()
     test_forge()
     test_daemon(fabric)

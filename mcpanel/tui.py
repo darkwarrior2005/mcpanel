@@ -343,7 +343,10 @@ class NewServerScreen(Screen):
                     yield Static(
                         "Any of: a server-pack .zip, a Modrinth .mrpack, a direct download URL "
                         "(https://...), or a path to an existing server folder on this machine.\n"
-                        "Forge/NeoForge installers inside the pack are run automatically.",
+                        "CurseForge packs without an API key: on the pack's CurseForge page open "
+                        "Files -> your version -> Server Pack -> Download, copy the .zip here "
+                        "(e.g. scp) and enter its path. MCPanel installs the right Forge/NeoForge/"
+                        "Fabric itself - no start scripts needed.",
                         classes="hint")
                     with Horizontal(classes="form-row"):
                         yield Input(placeholder="/home/me/Downloads/ServerPack.zip  or  https://...",

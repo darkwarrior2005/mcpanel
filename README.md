@@ -96,6 +96,20 @@ Everything is also clickable. In the console input: `Up`/`Down` = command histor
 | **Import** | A server-pack `.zip`, a `.mrpack`, an `https://` download link, or a path to an existing server folder. Bundled Forge/NeoForge installers are run for you. Great for FTB / ATLauncher / website server packs. |
 | **Plain loader** | Vanilla, Fabric, Forge, NeoForge or Quilt for any Minecraft version (blank = latest). Add mods yourself into the `mods` folder. |
 
+**CurseForge packs without an API key** (e.g. Fear Nightfall): on the pack's CurseForge page open
+*Files* -> your version -> *Server Pack* -> *Download*. Copy the zip to the server
+(`scp Fear_Nightfall_1.2.0_ServerPack.zip you@server:~/`) and use **Import** with its path.
+MCPanel reads the pack's `variables.txt` and installs the right Forge/NeoForge/Fabric itself
+(no start scripts, no prompts), detects its voice chat mod and picks the right Java.
+Prefer the CurseForge server pack over an older Modrinth copy of the same pack.
+
+What MCPanel checks while installing a pack:
+- files whose checksum in the pack is outdated are verified against Modrinth's current checksum
+- mods a pack marks "client-only" are put back if the server needs them (their Modrinth page says
+  so, another mod depends on them, or they add blocks/items)
+- if the server crashes while loading mods, the console names every failing mod and the stuck
+  process is stopped (no endless "Starting...")
+
 Server files live in `~/mcpanel/servers/<id>/server/` - copy mods/configs in with `scp`,
 `rsync` or SFTP, then hit *Refresh* in the Mods tab.
 

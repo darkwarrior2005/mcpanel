@@ -18,6 +18,14 @@ def fetch_source(src: str, workdir: Path, log, progress) -> Path:
         dest = workdir / name
         log(f"Downloading {src} ...")
         net.download(src, dest, progress)
+        with open(dest, "rb") as fh:
+            head = fh.read(512).lstrip().lower()
+        if head.startswith((b"<!doctype", b"<html", b"<")):
+            raise ValueError(
+                "That link is a web page, not a download. For CurseForge: open the pack's Files "
+                "tab, pick the version, open its 'Server Pack', click Download in your browser, "
+                "copy the .zip to this machine and enter its path here (or use the CurseForge tab "
+                "with an API key).")
         return dest
     p = Path(src).expanduser()
     if not p.exists():

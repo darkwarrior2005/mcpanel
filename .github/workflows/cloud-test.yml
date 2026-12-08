@@ -11,7 +11,7 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
         with:
@@ -21,6 +21,9 @@ jobs:
         run: |
           ./install.sh --no-service
           ~/.local/share/mcpanel/venv/bin/pip install -q mcstatus
+
+      - name: Unit tests (offline)
+        run: ~/.local/share/mcpanel/venv/bin/python tests/unit_tests.py
 
       - name: Update test (old version -> this version, broken update rolls back)
         run: tests/update_test.sh 0755f5f
