@@ -32,4 +32,25 @@ for n in names:
         t = rd(n)
         i = t.lower().find(kw)
         log(f"\n===== {n[len(root):]} around {kw!r} (file {len(t)} chars) =====\n" + t[max(0, i - 1500): i + 800])
+for n in names:
+    if n.endswith("block_swap.json5"):
+        log("\n===== FULL block_swap.json5 =====\n" + rd(n))
+for n in names:
+    b = n[len(root):]
+    if b.startswith("mods/") and kw in b.lower() and b.endswith(".jar"):
+        import io
+        j = zipfile.ZipFile(io.BytesIO(z.read(n)))
+        jn = j.namelist()
+        log(f"\n===== inside {b}: {len(jn)} entries")
+        log("blockstates: " + str(sorted(x.split('/')[-1] for x in jn if '/blockstates/' in x)))
+        log("entries mentioning 'atmosphere': " + str([x for x in jn if 'atmosphere' in x.lower()][:30]))
+        for t in ("META-INF/mods.toml",):
+            if t in jn:
+                log(f"--- {t}\n" + j.read(t).decode('utf-8','replace')[:2500])
+        cls = [x for x in jn if x.endswith('.class') and ('Block' in x.split('/')[-1] and 'Init' in x or 'ModBlocks' in x or 'Registry' in x)]
+        log("registry-ish classes: " + str(cls[:15]))
+        for c in cls[:6]:
+            data = j.read(c)
+            strs = sorted(set(w.decode('latin1') for w in __import__('re').findall(rb'[a-z_]{6,40}', data) if b'atmosphere' in w or b'_block' in w))
+            log(f"   {c}: {strs[:40]}")
 (OUT / "probe.md").write_text("\n".join(L))
