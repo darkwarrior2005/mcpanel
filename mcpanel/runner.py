@@ -52,6 +52,34 @@ RE_FATAL = re.compile(r"Mod Loading has failed|Failed to start the minecraft ser
 RE_CLASSFILE = re.compile(r"class file version (\d+)\.0\)?.*only recognizes class file versions up to")
 
 
+def summarize_crash(txt: str, limit: int = 12) -> list:
+    """Short, readable list of what failed, from a Minecraft/Forge crash report."""
+    out = []
+    m = re.search(r"^Description: (.+)$", txt, re.M)
+    if m:
+        out.append("Description: " + m.group(1).strip())
+    # Forge lists every failed mod in its own "-- MOD <id> --" section
+    for sec in re.finditer(r"^-- MOD (\S+) --\s*\n(.*?)(?=^-- |\Z)", txt, re.M | re.S):
+        body = sec.group(2)
+        fm = re.search(r"Failure message:\s*(.+)", body)
+        detail = ""
+        for ln in body.splitlines():
+            ls_ = ln.strip()
+            if ls_ and not ls_.startswith(("Mod File", "Failure message", "Mod Version", "Mod Issue",
+                                            "Exception message", "Stacktrace", "at ", "Details")):
+                detail = ls_
+                break
+        em = re.search(r"Exception message:\s*(.+)", body)
+        msg = (fm.group(1).strip() if fm else "") or (em.group(1).strip() if em else "")
+        out.append(f"Mod '{sec.group(1)}' failed: {msg[:200]}" + (f" | {detail[:160]}" if detail and detail not in msg else ""))
+        if len(out) >= limit:
+            break
+    if len(out) <= 1:
+        cb = re.findall(r"^Caused by: (.+)$", txt, re.M)
+        out += [f"Caused by: {c[:220]}" for c in cb[:4]]
+    return out
+
+
 def memory_args(inst: Instance) -> list:
     xmx = max(256, int(inst.memory_mb))
     xms = max(128, min(int(inst.min_memory_mb or xmx), xmx))
@@ -231,15 +259,8 @@ class Runner:
             if reports and reports[-1].stat().st_mtime >= (self.started_at or 0) - 5:
                 txt = reports[-1].read_text(errors="replace")
                 self.emit(f"Crash report: {reports[-1].relative_to(self.inst.server_dir)}", panel=True)
-                shown = 0
-                for ln in txt.splitlines():
-                    s = ln.strip()
-                    if s.startswith(("Description:", "Failure message:", "Suspected Mod")) or \
-                            (shown and 0 < shown < 4 and s and not s.startswith("at ")):
-                        self.emit("  " + s[:240], panel=True)
-                        shown += 1
-                    if shown >= 6:
-                        break
+                for line in summarize_crash(txt):
+                    self.emit("  " + line, panel=True)
         except OSError:
             pass
         try:

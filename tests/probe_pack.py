@@ -46,8 +46,13 @@ if st.get("state") == "running":
 con = (inst.logs_dir / "console.log").read_text(errors="replace")
 (OUT / "console.log").write_text(con[-500000:])
 cr = inst.server_dir / "crash-reports"
-for p in (cr.glob("*.txt") if cr.exists() else []):
-    (OUT / p.name).write_text(p.read_text(errors="replace"))
+from mcpanel.runner import summarize_crash
+for p in (sorted(cr.glob("*.txt")) if cr.exists() else []):
+    t = p.read_text(errors="replace")
+    (OUT / p.name).write_text(t)
+    log(f"## {p.name}")
+    for l in summarize_crash(t, 40):
+        log("   " + l)
 log("## error-ish lines")
 for l in [l for l in con.splitlines() if any(k in l for k in ("ERROR", "Caused by", "FATAL", "[mcpanel]", "Exception"))][:60]:
     log("   " + l[:300])

@@ -17,7 +17,7 @@ jobs:
           REPORT_DIR: ${{ github.workspace }}/probe
           PROBE_KIND: import
           PROBE_SOURCE: https://mediafilez.forgecdn.net/files/9389/89/Fear_Nightfall_1.2.0_ServerPack.zip
-        run: ~/.local/share/mcpanel/venv/bin/python tests/probe_inspect.py || true
+        run: ~/.local/share/mcpanel/venv/bin/python tests/probe_pack.py || true
       - name: Publish
         if: always()
         run: |
